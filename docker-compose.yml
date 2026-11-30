@@ -1,0 +1,27 @@
+
+services:
+  warehouse-db:
+    image: postgres:16.16-trixie
+    container_name: warehouse-db
+    restart: always
+    environment:
+      - POSTGRES_DB=${POSTGRES_DB}
+      - POSTGRES_USER=${ADMIN_USER}
+      - POSTGRES_PASSWORD=${ADMIN_PASSWORD}
+      - EXTRACTOR_USER=${EXTRACTOR_USER}
+      - EXTRACTOR_PASSWORD=${EXTRACTOR_PASSWORD}
+      - DBT_USER=${DBT_USER}
+      - DBT_PASSWORD=${DBT_PASSWORD}
+      - SUPERSET_USER=${SUPERSET_USER}
+      - SUPERSET_PASSWORD=${SUPERSET_PASSWORD}
+    ports:
+      - "5433:5432"     # laptop's 5433, as 5432 is used by the Airflow's Postgres
+    volumes:
+    # Persists your database data
+      - warehouse_data:/var/lib/postgresql/data
+    # This creates the DB if it doesn't exist
+      - ./warehouse/init:/docker-entrypoint-initdb.d
+
+
+volumes:
+  warehouse_data:
