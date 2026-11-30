@@ -1,0 +1,10 @@
+[project]
+name = "olist-brazil-elt"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "dbt-core=1.12.7",
+    "dbt-postgres=1.11.0",
+]

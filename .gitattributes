@@ -1,0 +1,16 @@
+# Auto-detect text files and normalize them to LF on checkin and checkout
+* text=auto eol=lf
+
+# Optional: Force CRLF for Windows-specific scripts if needed
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Explicitly mark common binary files to prevent accidental corruption
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.zip binary
