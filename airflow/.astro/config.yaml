@@ -1,2 +1,5 @@
 project:
     name: airflow
+postgres:
+# Changed the port to 5434 to avoid clash with standard port of 5432
+    port: 5434
