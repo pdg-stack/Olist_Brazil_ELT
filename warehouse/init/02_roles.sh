@@ -21,17 +21,18 @@ psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "postgres" <<-EOSQL
 EOSQL
 
 
-## Create schemas and grant privileges for each database x user combination
+## Assign schema owners and grant privileges for each database x user combination.
+## The schemas themselves are created earlier by 01_databases.sql.
 for db in analytics_dev analytics_staging analytics_prod; do
 psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$db" <<-EOSQL
 
     GRANT CONNECT ON DATABASE "${db}" TO "${EXTRACTOR_USER}", "${DBT_USER}", "${SUPERSET_USER}";
 
-    CREATE SCHEMA IF NOT EXISTS bronze    AUTHORIZATION "${EXTRACTOR_USER}";
-    CREATE SCHEMA IF NOT EXISTS seeds     AUTHORIZATION "${DBT_USER}";
-    CREATE SCHEMA IF NOT EXISTS silver    AUTHORIZATION "${DBT_USER}";
-    CREATE SCHEMA IF NOT EXISTS gold      AUTHORIZATION "${DBT_USER}";
-    CREATE SCHEMA IF NOT EXISTS snapshots AUTHORIZATION "${DBT_USER}";
+    ALTER SCHEMA bronze    OWNER TO "${EXTRACTOR_USER}";
+    ALTER SCHEMA seeds     OWNER TO "${DBT_USER}";
+    ALTER SCHEMA silver    OWNER TO "${DBT_USER}";
+    ALTER SCHEMA gold      OWNER TO "${DBT_USER}";
+    ALTER SCHEMA snapshots OWNER TO "${DBT_USER}";
 
     -- bronze: dbt reads everything, whoever created it
     GRANT USAGE ON SCHEMA bronze TO "${DBT_USER}";
@@ -58,5 +59,9 @@ psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$db" <<-EOSQL
     GRANT SELECT ON ALL TABLES IN SCHEMA gold TO "${SUPERSET_USER}";
     ALTER DEFAULT PRIVILEGES FOR ROLE "${DBT_USER}"       IN SCHEMA gold GRANT SELECT ON TABLES TO "${SUPERSET_USER}";
     ALTER DEFAULT PRIVILEGES FOR ROLE "${POSTGRES_USER}"  IN SCHEMA gold GRANT SELECT ON TABLES TO "${SUPERSET_USER}";
+
+    -- audit: stays owned by the admin; job roles can only add and read rows, never change them
+    GRANT USAGE ON SCHEMA audit TO "${EXTRACTOR_USER}", "${DBT_USER}";
+    GRANT SELECT, INSERT ON audit.job_runs TO "${EXTRACTOR_USER}", "${DBT_USER}";
 EOSQL
 done
