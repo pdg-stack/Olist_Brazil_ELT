@@ -1,8 +1,20 @@
+"""Record each task's work on a table in audit.job_runs."""
+
 from contextlib import contextmanager
 
 @contextmanager
 def job_run(conn, context, schema, table):
+    """Wrap one task's changes to a table with an audit row.
 
+    Inserts a 'started' row and commits it, then yields a dict of change counts
+    for the caller to fill in. On success the changes and the 'success' status
+    are committed together. On an exception the changes are rolled back, the row
+    is marked 'failed' and the exception is raised again.
+
+    Example:
+        with job_run(conn, context, "bronze", "orders") as counts:
+            counts["inserted"] = load_rows(conn)
+    """
     change_counts = {"inserted": 0, "updated": 0, "deleted": 0}
     
     # insert 'started' row and then commit
@@ -31,7 +43,7 @@ def job_run(conn, context, schema, table):
 
 
 def _insert_started(conn, context, schema, table):
-
+    """Insert the 'started' audit row for this task instance and table. No commit."""
     ti = context["ti"]
     task_instance_id = str(ti.id)
     try_number = ti.try_number
@@ -50,7 +62,10 @@ def _insert_started(conn, context, schema, table):
 
 
 def _close_row(conn, context, schema, table, status, counts, error_message=None):
+    """Set the final status, counts and end time on the audit row. No commit.
 
+    Raises RuntimeError unless exactly one row is updated.
+    """
     # This is for both success and failed status, same row is updated and _updated_at is set automatically
     CLOSE_SQL = """
         UPDATE audit.job_runs
