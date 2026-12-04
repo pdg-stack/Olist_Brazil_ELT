@@ -1,5 +1,8 @@
+"""Tables loaded from S3 into bronze: columns in CSV header order, and whether split by date.
 
-
+The product category translation file is deliberately not listed. It is never uploaded to S3
+or loaded by Airflow; it becomes a dbt seed (see the PRD, Phase 9).
+"""
 
 TABLES_DICT = {
     "customers": {
@@ -42,13 +45,6 @@ TABLES_DICT = {
             "seller_zip_code_prefix",
             "seller_city",
             "seller_state",
-        ],
-        "split_by_date": False,
-    },
-    "product_category_name_translation": {
-        "columns": [
-            "product_category_name",
-            "product_category_name_english",
         ],
         "split_by_date": False,
     },
@@ -100,5 +96,3 @@ TABLES_DICT = {
         "split_by_date": True,
     },
 }
-
-

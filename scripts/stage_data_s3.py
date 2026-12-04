@@ -12,7 +12,6 @@ from pathlib import Path
 import os
 import shutil
 import pandas as pd
-import unicodedata
 import kagglehub
 from dotenv import load_dotenv
 
@@ -24,12 +23,6 @@ load_dotenv()  # Reads .env into os.environ
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 RAW_DIR = PROJECT_ROOT / "data" / "raw"
 PROCESSED_DIR = PROJECT_ROOT / "data" / "processed"
-SEED_DIR = PROJECT_ROOT / "data" / "seed"
-
-MUNICIPALITIES_URL = (
-    "https://raw.githubusercontent.com/kelvins/municipios-brasileiros/"
-    "503e2f70bbf1b4b7ec0b1f68b09086ccc38fe861/csv/"
-)
 
 
 # Olist Brazil Data Source: https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce/data
@@ -57,13 +50,14 @@ def download_olist_data():
 
 
 
-# Raw file name -> table name, for tables that are not split by date
+# Raw file name -> table name, for tables that are not split by date.
+# product_category_name_translation.csv is deliberately absent: it never goes to S3.
+# It stays in data/raw until it is copied by hand into the dbt seeds folder.
 STATIC_TABLES = {
     "olist_customers_dataset.csv": "customers",
     "olist_geolocation_dataset.csv": "geolocation",
     "olist_products_dataset.csv": "products",
     "olist_sellers_dataset.csv": "sellers",
-    "product_category_name_translation.csv": "product_category_name_translation",
 }
 
 # These tables get split by date and moved to /data/processed and then S3
@@ -115,56 +109,6 @@ def copy_static_tables():
         print(f"{table}: copied")
 
 
-def write_top_cities(municipalities, top_n=245):
-    """Write the top_n cities by order count to data/seed/seed_top_cities.csv."""
-    orders = read_raw("olist_orders_dataset.csv")
-    customers = read_raw("olist_customers_dataset.csv")
-    merged = orders.merge(customers, on="customer_id", how="left", validate="many_to_one")
-    merged["city"] = merged["customer_city"].map(normalize_city)
-
-    # Count by state AND city, because city names repeat across states
-    counts = merged.value_counts(["customer_state", "city"]).reset_index(name="order_count")
-    counts = counts.rename(columns={"customer_state": "state"})
-    counts["order_share_pct"] = (counts["order_count"] / len(merged) * 100).round(3)
-
-    top = counts.head(top_n).merge(
-        municipalities.drop(columns="capital"),
-        on=["state", "city"], how="left", validate="one_to_one",
-    )
-    unmatched = top[top["latitude"].isna()]
-    if not unmatched.empty:
-        raise ValueError(f"No coordinates for: {unmatched[['state', 'city']].values.tolist()}")
-    top.to_csv(SEED_DIR / "top_order_cities.csv", index=False)
-    print(f"top_order_cities: {len(top)} rows, {top['order_count'].sum() / len(merged):.2%} of orders")
-
-
-
-def normalize_city(name):
-    """Lowercase, strip accents and hyphens so city names match across sources."""
-    text = unicodedata.normalize("NFKD", name)
-    text = "".join(c for c in text if not unicodedata.combining(c))
-    return text.lower().replace("-", " ").strip()
-
-
-def read_municipalities():
-    """Return every Brazilian municipality with state, coordinates and capital flag."""
-    municipalities = pd.read_csv(MUNICIPALITIES_URL + "municipios.csv", encoding="utf-8-sig")
-    states = pd.read_csv(MUNICIPALITIES_URL + "estados.csv", encoding="utf-8-sig")
-    df = municipalities.merge(states[["codigo_uf", "uf"]], on="codigo_uf", validate="many_to_one")
-    df["city"] = df["nome"].map(normalize_city)
-    df = df.rename(columns={"uf": "state", "nome": "city_name"})
-    return df[["state", "city", "city_name", "latitude", "longitude", "capital"]]
-
-
-def write_state_capitals(municipalities):
-    """Write the 27 state capitals to data/seed/seed_state_capitals.csv."""
-    capitals = municipalities[municipalities["capital"] == 1].drop(columns="capital")
-    if len(capitals) != 27:
-        raise ValueError(f"Expected 27 capitals, found {len(capitals)}")
-    capitals.sort_values("state").to_csv(SEED_DIR / "state_capitals.csv", index=False)
-    print(f"state_capitals: {len(capitals)} rows")
-
-
 def process_olist_data():
     """Split the transactional tables by day and copy the static ones."""
     orders = read_raw("olist_orders_dataset.csv")
@@ -184,11 +128,6 @@ def process_olist_data():
         write_daily_splits(df, table, "partition_date", drop_date_col=True)
 
     copy_static_tables()
-
-    # Determine top cities and capital cities for which we will fetch the Weather data in Airflow ETL
-    municipalities = read_municipalities()
-    write_top_cities(municipalities)
-    write_state_capitals(municipalities)
 
 
 def upload_to_s3():
@@ -234,10 +173,9 @@ def upload_to_s3():
 if __name__ == "__main__":
 
     
-    # Create raw, processed, seed folders under /data/ if they don't exist
+    # Create raw and processed folders under /data/ if they don't exist
     os.makedirs(RAW_DIR, exist_ok=True)
     os.makedirs(PROCESSED_DIR, exist_ok=True)
-    os.makedirs(SEED_DIR, exist_ok=True)
 
     # Parse the args and run selected stages if desired
     parser = argparse.ArgumentParser(description="Run selected stages.")

@@ -50,9 +50,13 @@ psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$db" <<-EOSQL
     ALTER DEFAULT PRIVILEGES FOR ROLE "${DBT_USER}"      IN SCHEMA seeds GRANT SELECT ON TABLES TO "${EXTRACTOR_USER}";
     ALTER DEFAULT PRIVILEGES FOR ROLE "${POSTGRES_USER}" IN SCHEMA seeds GRANT SELECT ON TABLES TO "${EXTRACTOR_USER}";
 
-    -- seeds: dbt reads everything, whoever created it  
+    -- seeds: dbt reads and writes everything, whoever created it
     GRANT ALL ON ALL TABLES IN SCHEMA seeds TO "${DBT_USER}";
     ALTER DEFAULT PRIVILEGES FOR ROLE "${POSTGRES_USER}" IN SCHEMA seeds GRANT ALL ON TABLES TO "${DBT_USER}";
+    ALTER DEFAULT PRIVILEGES FOR ROLE "${EXTRACTOR_USER}" IN SCHEMA seeds GRANT ALL ON TABLES TO "${DBT_USER}";
+
+    -- seeds: extractor may create tables (the lookups Airflow writes) and owns those it creates
+    GRANT CREATE ON SCHEMA seeds TO "${EXTRACTOR_USER}";
 
     -- gold: superset reads everything, whoever created it
     GRANT USAGE ON SCHEMA gold TO "${SUPERSET_USER}";
@@ -60,7 +64,7 @@ psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$db" <<-EOSQL
     ALTER DEFAULT PRIVILEGES FOR ROLE "${DBT_USER}"       IN SCHEMA gold GRANT SELECT ON TABLES TO "${SUPERSET_USER}";
     ALTER DEFAULT PRIVILEGES FOR ROLE "${POSTGRES_USER}"  IN SCHEMA gold GRANT SELECT ON TABLES TO "${SUPERSET_USER}";
 
-        -- audit: owned by the admin. Job roles can add, read and close rows, never delete them
+    -- audit: owned by the admin. Job roles can add, read and close rows, never delete them
     GRANT USAGE ON SCHEMA audit TO "${EXTRACTOR_USER}", "${DBT_USER}";
     GRANT SELECT, INSERT ON audit.job_runs TO "${EXTRACTOR_USER}", "${DBT_USER}";
     GRANT UPDATE (status, rows_inserted, rows_updated, rows_deleted, ended_at, error_message)
