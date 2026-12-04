@@ -162,7 +162,9 @@ Running the script without a stage name runs all three.
 | `orders` | `orders/date_YYYY-MM-DD/orders.csv` | Order purchase date |
 | `order_items`, `order_payments` | `<table>/date_YYYY-MM-DD/<table>.csv` | Order purchase date |
 | `order_reviews` | `order_reviews/date_YYYY-MM-DD/order_reviews.csv` | Review creation date |
-| `customers`, `geolocation`, `products`, `sellers`, `product_category_name_translation` | `<table>/<table>.csv` | Not split |
+| `customers`, `geolocation`, `products`, `sellers` | `<table>/<table>.csv` | Not split |
+
+`product_category_name_translation.csv` is deliberately not staged or uploaded. It stays in `data/raw/` and is copied by hand into the dbt seeds folder after `dbt init`.
 
 Expected row counts for the split tables:
 
