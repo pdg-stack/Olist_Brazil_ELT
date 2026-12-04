@@ -1,8 +1,5 @@
 
-from airflow.sdk import dag, task, Connection
-from airflow.providers.standard.operators.bash import BashOperator
-from airflow.providers.standard.operators.python import PythonOperator
-from airflow.providers.standard.operators.empty import EmptyOperator
+from airflow.sdk import dag, task
 from airflow.providers.postgres.hooks.postgres import PostgresHook
 from pendulum import datetime, duration
 import requests
@@ -27,7 +24,7 @@ def test_dag():
 
     # Define tasks
     @task.python
-    def db_connect(**context):
+    def warehouse_db_connect(**context):
 
         # Set the connection credentials in the env file at ../airflow/.env
         hook = PostgresHook(postgres_conn_id="warehouse_db")
@@ -46,7 +43,7 @@ def test_dag():
         return f"{DBT_PATH} --version"
 
     dbt_check = run_dbt_test()
-    records = db_connect()
+    records = warehouse_db_connect()
 
     dbt_check >> records
 
