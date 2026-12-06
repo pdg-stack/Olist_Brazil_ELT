@@ -1,0 +1,6 @@
+
+seeds:
+  - name: product_category_name_translation
+    columns:
+      - name: product_category_name
+        data_tests: [unique, not_null]

@@ -1,6 +1,6 @@
 version: 2
 sources:
-  - name: db_bronze
+  - name: bronze
     schema: bronze
     config:
       loaded_at_field: _created_at
@@ -24,7 +24,7 @@ sources:
       - name: sellers 
         config:
           freshness: null 
-  - name: db_seeds
+  - name: seeds
     schema: seeds
     tables:
       - name: top_order_cities
