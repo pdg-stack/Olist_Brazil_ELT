@@ -1,6 +1,111 @@
+version: 2
+
+# column_types (under config) is what dbt seed uses when it creates each table, so the
+# types never depend on guesses from the CSV values. data_type (under each column) repeats
+# the same type so it shows next to the column in the generated docs. Keep the two in sync.
+# After changing a type, reload with: dbt seed --full-refresh
 
 seeds:
   - name: product_category_name_translation
+    description: Portuguese to English product category names (from the Olist dataset).
+    config:
+      column_types:
+        product_category_name: text
+        product_category_name_english: text
     columns:
       - name: product_category_name
+        data_type: text
         data_tests: [unique, not_null]
+      - name: product_category_name_english
+        data_type: text
+
+  - name: order_status
+    description: One row per order status with its funnel stage and whether it counts as revenue.
+    config:
+      column_types:
+        order_status: text
+        funnel_stage: text
+        funnel_order: integer
+        is_final: boolean
+        counts_as_revenue: boolean
+    columns:
+      - name: order_status
+        data_type: text
+        data_tests: [unique, not_null]
+      - name: funnel_stage
+        data_type: text
+        data_tests: [not_null]
+      - name: funnel_order
+        data_type: integer
+      - name: is_final
+        data_type: boolean
+      - name: counts_as_revenue
+        data_type: boolean
+
+  - name: payment_type
+    description: One row per payment type with prepaid and settlement flags.
+    config:
+      column_types:
+        payment_type: text
+        is_prepaid: boolean
+        is_instant_settlement: boolean
+    columns:
+      - name: payment_type
+        data_type: text
+        data_tests: [unique, not_null]
+      - name: is_prepaid
+        data_type: boolean
+      - name: is_instant_settlement
+        data_type: boolean
+
+  - name: review_score_bucket
+    description: Maps a 1 to 5 review score to detractor, neutral or promoter.
+    config:
+      column_types:
+        review_score: integer
+        score_bucket: text
+    columns:
+      - name: review_score
+        data_type: integer
+        data_tests: [unique, not_null]
+      - name: score_bucket
+        data_type: text
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [detractor, neutral, promoter]
+
+  - name: product_category_group
+    description: Groups each English product category into a parent group.
+    config:
+      column_types:
+        product_category_name_english: text
+        category_group: text
+    columns:
+      - name: product_category_name_english
+        data_type: text
+        data_tests: [unique, not_null]
+      - name: category_group
+        data_type: text
+        data_tests: [not_null]
+
+  - name: br_holidays
+    description: Brazilian holidays and shopping events for 2016 to 2018, used by dim_date.
+    config:
+      column_types:
+        holiday_date: date
+        holiday_name: text
+        holiday_type: text
+    columns:
+      - name: holiday_date
+        data_type: date
+        data_tests: [unique, not_null]
+      - name: holiday_name
+        data_type: text
+        data_tests: [not_null]
+      - name: holiday_type
+        data_type: text
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [national, carnival, commercial, black_friday]

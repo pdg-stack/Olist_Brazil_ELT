@@ -1,0 +1,319 @@
+version: 2
+
+# Gold = business-ready dimensions, facts and KPIs built from silver.
+
+models:
+  # ---------- dimensions ----------
+  - name: dim_customer
+    description: One row per customer_id (order-level id) with region and coordinates.
+    columns:
+      - name: customer_id
+        data_tests: [unique, not_null]
+      - name: customer_unique_id
+        data_tests: [not_null]
+      - name: customer_region
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [North, Northeast, Central-West, Southeast, South]
+
+  - name: dim_seller
+    description: One row per seller with region and coordinates.
+    columns:
+      - name: seller_id
+        data_tests: [unique, not_null]
+      - name: seller_region
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [North, Northeast, Central-West, Southeast, South]
+
+  - name: dim_product
+    description: One row per product with English category and category group.
+    columns:
+      - name: product_id
+        data_tests: [unique, not_null]
+      - name: category_name_en
+        data_tests: [not_null]
+      - name: category_group
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [Industry & Business, Home & Garden, Books & Media, Electronics, Auto & Tools, Baby & Kids, Gifts & Leisure, Food & Drink, Fashion, Health & Beauty, Pets, Other]
+              config:
+                severity: warn
+      - name: product_volume_cm3
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+              config:
+                severity: warn
+
+  - name: dim_date
+    description: One row per calendar day, 2016 to 2018, with holiday flags.
+    columns:
+      - name: date_day
+        data_tests: [unique, not_null]
+      - name: day_of_week
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3, 4, 5, 6, 7]
+                quote: false
+
+  # ---------- facts ----------
+  - name: fct_weather_daily
+    description: Daily weather per state capital, on the local calendar day.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [state, local_date]
+    columns:
+      - name: state
+        data_tests: [not_null]
+      - name: observed_hours
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 1
+                max_value: 25          # 25 on the day daylight saving time ended (Brazil used it until 2019)
+      - name: precipitation_band
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [dry, light, heavy, unknown]
+
+  - name: fct_orders
+    description: One row per order, with item, payment and review totals and weather context.
+    data_tests:
+      # A delivery that has not happened yet (simulated clock) must never be marked late or on time.
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "is_late is null or is_delivery_observed"
+      # Overdue-window weather only makes sense for an order that was actually late.
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "delay_window_weather_days is null or is_late"
+    columns:
+      - name: order_id
+        data_tests: [unique, not_null]
+      - name: customer_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customer')
+                field: customer_id
+      - name: purchase_date
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_day
+      - name: customer_state
+        data_tests: [not_null]
+      - name: items_price
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+      - name: delivery_delay_days
+        description: Days after the estimated date (negative = early). Only for observed deliveries.
+      - name: is_late
+        description: Null unless the delivery has already happened on the simulated clock.
+      - name: avg_review_score
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 1
+                max_value: 5
+
+  - name: fct_order_items
+    description: One row per item within an order.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [order_id, order_item_id]
+    columns:
+      - name: order_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('fct_orders')
+                field: order_id
+      - name: product_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_product')
+                field: product_id
+      - name: seller_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_seller')
+                field: seller_id
+      - name: item_total
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+
+  - name: fct_payments
+    description: One row per payment within an order.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [order_id, payment_sequential]
+    columns:
+      - name: order_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('fct_orders')
+                field: order_id
+      - name: payment_value
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+
+  - name: fct_reviews
+    description: One row per review, with score bucket and order lateness.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [review_id, order_id]
+    columns:
+      - name: order_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('fct_orders')
+                field: order_id
+      - name: score_bucket
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [detractor, neutral, promoter]
+
+  # ---------- KPIs ----------
+  - name: kpi_daily_sales
+    description: Orders and revenue per purchase day.
+    columns:
+      - name: date_day
+        data_tests: [unique, not_null]
+      - name: orders_count
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+
+  - name: kpi_monthly_delivery_by_state
+    description: Delivered orders, late rate and delivery time per month and state.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [year_month, customer_state]
+    columns:
+      - name: late_rate
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                max_value: 1
+
+  - name: kpi_delivery_by_precipitation
+    description: Late rate by precipitation band on the delivery day.
+    columns:
+      - name: precipitation_band
+        data_tests: [unique, not_null]
+      - name: late_rate
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                max_value: 1
+
+  - name: kpi_seller_scorecard
+    description: Sales volume, review score and late rate per seller.
+    columns:
+      - name: seller_id
+        data_tests: [unique, not_null]
+      - name: late_rate
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                max_value: 1
+
+  - name: kpi_monthly_customers
+    description: New versus returning customers per month.
+    data_tests:
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "active_customers = new_customers + returning_customers"
+    columns:
+      - name: year_month
+        data_tests: [unique, not_null]
+
+  - name: kpi_customer_monthly
+    description: >
+      One row per customer (customer_unique_id) per month, from the month of their first
+      order to the latest month loaded. Months without orders are kept with zeros.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [customer_unique_id, activity_month]
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "month_number >= 0 and (month_number > 0 or order_count > 0)"
+    columns:
+      - name: customer_unique_id
+        data_tests: [not_null]
+      - name: cohort_month
+        data_tests: [not_null]
+      - name: activity_month
+        data_tests: [not_null]
+      - name: order_amount
+        description: Items plus freight for all orders, whatever their status.
+      - name: revenue_amount
+        description: Items plus freight for orders whose status counts as revenue.
+      - name: avg_rating
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 1
+                max_value: 5
+
+  - name: kpi_cohort_monthly
+    description: >
+      One row per cohort month and months since first order. Plot cohort_month against
+      month_number for the cohort triangle.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [cohort_month, month_number]
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "customer_count <= cohort_size and (month_number > 0 or customer_count = cohort_size)"
+    columns:
+      - name: cohort_month
+        data_tests: [not_null]
+      - name: month_number
+        data_tests: [not_null]
+      - name: customer_count
+        description: Customers of the cohort who placed at least one order in that month.
+      - name: retention_rate
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                max_value: 1

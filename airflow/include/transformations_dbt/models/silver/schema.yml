@@ -1,0 +1,270 @@
+version: 2
+
+# Silver = cleaned bronze: real types, fixed names, one row per business key.
+# Tests marked `severity: warn` check known quirks of the Olist data: they are
+# reported but do not stop the build.
+
+models:
+  - name: customers
+    description: One row per customer_id. customer_id is per order; customer_unique_id is the person.
+    columns:
+      - name: customer_id
+        data_tests: [unique, not_null]
+      - name: customer_unique_id
+        data_tests: [not_null]
+      - name: customer_state
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('state_capitals')
+                field: state
+
+  - name: sellers
+    description: One row per seller.
+    columns:
+      - name: seller_id
+        data_tests: [unique, not_null]
+      - name: seller_state
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('state_capitals')
+                field: state
+
+  - name: products
+    description: One row per product, with the misspelled "lenght" columns renamed.
+    columns:
+      - name: product_id
+        data_tests: [unique, not_null]
+      - name: product_category_name
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('product_category_name_translation')
+                field: product_category_name
+              config:
+                severity: warn        # a few categories (e.g. pc_gamer) have no translation row
+      - name: product_weight_g
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+              config:
+                severity: warn
+
+  - name: geolocation
+    description: One row per zip-code prefix with averaged coordinates.
+    columns:
+      - name: zip_code_prefix
+        data_tests: [unique, not_null]
+      - name: latitude
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: -35
+                max_value: 6
+              config:
+                severity: warn        # a few raw zip prefixes have coordinates outside Brazil
+      - name: longitude
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: -75
+                max_value: -30
+              config:
+                severity: warn
+
+  - name: orders
+    description: One row per order. Future delivery dates are kept on purpose (simulated clock).
+    columns:
+      - name: order_id
+        data_tests: [unique, not_null]
+      - name: customer_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('customers')
+                field: customer_id
+      - name: order_status
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [created, approved, invoiced, processing, shipped, delivered, canceled, unavailable]
+          - relationships:
+              arguments:
+                to: ref('order_status')
+                field: order_status
+      - name: order_purchase_timestamp
+        data_tests: [not_null]
+      # Impossible sequences: each date must not come before the one preceding it.
+      - name: order_approved_at
+        data_tests:
+          - column_not_before:
+              arguments:
+                earlier_column: order_purchase_timestamp
+              config:
+                severity: warn
+      - name: order_delivered_carrier_date
+        data_tests:
+          - column_not_before:
+              arguments:
+                earlier_column: order_purchase_timestamp
+              config:
+                severity: warn
+      - name: order_delivered_customer_date
+        data_tests:
+          - column_not_before:
+              arguments:
+                earlier_column: order_purchase_timestamp
+      - name: order_estimated_delivery_date
+        data_tests:
+          - column_not_before:
+              arguments:
+                earlier_column: order_purchase_timestamp
+
+  - name: order_items
+    description: One row per item within an order.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [order_id, order_item_id]
+    columns:
+      - name: order_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('orders')
+                field: order_id
+      - name: product_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('products')
+                field: product_id
+      - name: seller_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('sellers')
+                field: seller_id
+      - name: price
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: false
+      - name: freight_value
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+
+  - name: order_payments
+    description: One row per payment within an order.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [order_id, payment_sequential]
+    columns:
+      - name: order_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('orders')
+                field: order_id
+      - name: payment_type
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('payment_type')
+                field: payment_type
+      - name: payment_value
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+
+  - name: order_reviews
+    description: One row per (review_id, order_id); review_id alone repeats across orders.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [review_id, order_id]
+    columns:
+      - name: order_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('orders')
+                field: order_id
+      - name: review_score
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3, 4, 5]
+                quote: false
+
+  - name: weather_observations
+    description: Hourly weather (UTC) per state capital.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [state, observed_at_utc]
+    columns:
+      - name: state
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('state_capitals')
+                field: state
+      - name: observed_at_utc
+        data_tests: [not_null]
+      - name: precipitation
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+      - name: relative_humidity_2m
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                max_value: 100
+
+  - name: state_capitals
+    description: The 27 state capitals with coordinates and IANA time zone.
+    columns:
+      - name: state
+        data_tests: [unique, not_null]
+      - name: timezone
+        data_tests: [not_null]
+
+  - name: top_order_cities
+    description: Top 75%ile cities ever by order volume.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [city, state]
+    columns:
+      - name: city
+        data_tests: [not_null]
+      - name: state
+        data_tests: [not_null]
+      

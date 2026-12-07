@@ -77,7 +77,8 @@ transformations_dbt/
 │       ├── dim_customer, dim_seller, dim_product, dim_date
 │       ├── fct_orders, fct_order_items, fct_payments, fct_reviews, fct_weather_daily
 │       ├── kpi_daily_sales, kpi_monthly_delivery_by_state, kpi_delivery_by_precipitation,
-│       │   kpi_seller_scorecard, kpi_monthly_customers
+│       │   kpi_seller_scorecard, kpi_monthly_customers,
+│       │   kpi_customer_monthly, kpi_cohort_monthly
 │       └── schema.yml         Tests for every gold model
 ├── seeds/                     Small CSV lookup tables loaded by dbt seed into the seeds schema (see next section)
 ├── tests/
