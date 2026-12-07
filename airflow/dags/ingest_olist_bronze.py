@@ -1,7 +1,7 @@
 """Ingest Olist and weather data into analytics_dev, up to the simulated date.
 
-Order of work: append the Olist CSVs from S3 into bronze, build the lookup
-tables in seeds, then load hourly weather for the state capitals into bronze.
+Order of work: append the Olist CSVs from S3 into bronze, fetch the state capitals from github
+into bronze, then fetch hourly weather data for the given state capitals into bronze.
 """
 
 import os
@@ -15,8 +15,7 @@ from pendulum import datetime, duration
 import time
 
 from include.sim_clock import get_cutoff
-from include.bronze_loader import BRONZE_TABLES_DICT, ensure_table, load_file, select_new_keys
-from include.seeds_loader import ensure_top_cities_table, rebuild_top_cities, capitals_table_exists, fetch_capitals, create_capitals
+from include.bronze_loader import S3_TABLES_DICT, ensure_table, load_file, select_new_keys, capitals_table_exists, fetch_capitals, create_capitals
 from include.weather_loader import ensure_weather_table, next_start_date, fetch_hourly, insert_weather
 from include.job_log import job_run
 
@@ -31,12 +30,12 @@ from include.job_log import job_run
     tags=["extract"],
 )
 def ingest_olist_bronze():
-    """Load bronze tables in parallel, then the seed lookups, then the weather."""
+    """Load bronze tables in parallel, then the state_capitals, then the weather."""
 
     @task
-    def load_table(table: str, **context):
+    def load_s3_table(table: str, **context):
         """Load one table's new files and record the outcome in audit.job_runs."""
-        spec = BRONZE_TABLES_DICT[table]
+        spec = S3_TABLES_DICT[table]
         bucket = os.environ["S3_BUCKET_NAME"]
         prefix = os.environ["S3_PREFIX"]
         cutoff = get_cutoff(context["params"]["run_date"]) 
@@ -60,38 +59,20 @@ def ingest_olist_bronze():
             if conn is not None:
                 conn.close()
 
-
-    @task
-    def generate_top_order_cities(**context):
-        """Rebuild seeds.top_order_cities from bronze and record the outcome."""
-        table = "top_order_cities"
-        conn = None
-
-        try:
-            conn = PostgresHook(postgres_conn_id="warehouse_db").get_conn()
-            ensure_top_cities_table(conn)
-
-            with job_run(conn, context, "seeds", table) as counts:
-                counts["inserted"], counts["deleted"] = rebuild_top_cities(conn, str(context["ti"].id))
-                # raise ValueError("testing the failure path")
-
-        finally:
-            if conn is not None:
-                conn.close()
         
     @task
     def generate_state_capitals(**context):
-        """Create seeds.state_capitals on the first run; skip once it exists."""
+        """Create bronze.state_capitals on the first run; skip once it exists."""
         table = "state_capitals"
         conn = None
 
         try:
             conn = PostgresHook(postgres_conn_id="warehouse_db").get_conn()
             if capitals_table_exists(conn):
-                raise AirflowSkipException(f"Table seeds.{table} exists; skipping task.")
+                raise AirflowSkipException(f"Table bronze.{table} exists; skipping task.")
 
             df_capitals = fetch_capitals()
-            with job_run(conn, context, "seeds", table) as counts: 
+            with job_run(conn, context, "bronze", table) as counts: 
                 counts["inserted"] = create_capitals(conn, df_capitals, str(context["ti"].id))
                 # raise ValueError("testing the failure path")
 
@@ -101,7 +82,7 @@ def ingest_olist_bronze():
 
 
     @task(trigger_rule="none_failed")
-    def load_weather(**context):
+    def load_hourly_weather(**context):
         """Load missing hourly weather for every capital, up to the cutoff + 1 day.
 
         Runs even when the capitals task is skipped. All capitals load in one
@@ -118,7 +99,7 @@ def ingest_olist_bronze():
 
             with conn.cursor() as cursor:
                 cursor.execute("""
-                    SELECT * FROM seeds.state_capitals
+                    SELECT * FROM bronze.state_capitals
                     ORDER BY state
                 """)
                 rows = cursor.fetchall()
@@ -147,12 +128,11 @@ def ingest_olist_bronze():
 
     
     #  Triggers parallel instances of this task for all tables in the dict
-    bronze = load_table.expand(table=list(BRONZE_TABLES_DICT))
-    cities = generate_top_order_cities()
-    capitals = generate_state_capitals()
-    weather = load_weather()
+    s3_data = load_s3_table.expand(table=list(S3_TABLES_DICT))
+    state_capitals = generate_state_capitals()
+    weather = load_hourly_weather()
 
-    bronze >> [cities, capitals] >> weather
+    s3_data >> state_capitals >> weather
 
 
 ingest_olist_bronze()

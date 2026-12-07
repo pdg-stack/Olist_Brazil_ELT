@@ -5,7 +5,6 @@ its latest stored observation. Observation times are in GMT.
 """
 
 from datetime import date, timedelta
-
 import requests
 
 FIRST_WEATHER_DATE = date(2016, 9, 1)  # the month of the first Olist order

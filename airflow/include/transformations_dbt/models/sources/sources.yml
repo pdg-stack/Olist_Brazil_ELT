@@ -24,8 +24,6 @@ sources:
       - name: sellers 
         config:
           freshness: null 
-  - name: seeds
-    schema: seeds
-    tables:
-      - name: top_order_cities
       - name: state_capitals
+        config:
+          freshness: null 
