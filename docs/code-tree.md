@@ -80,7 +80,7 @@ transformations_dbt/
 │       ├── kpi_daily_sales, kpi_monthly_delivery_by_state, kpi_delivery_by_precipitation,
 │       │   kpi_seller_scorecard, kpi_monthly_customers,
 │       │   kpi_customer_monthly, kpi_cohort_monthly
-│       └── schema.yml         Tests for every gold model
+│       └── schema.yml         Tests for every gold model; contracts and keys on dimensions and facts
 ├── seeds/                     Small CSV lookup tables loaded by dbt seed into the seeds schema (see next section)
 ├── tests/
 │   ├── generic/column_not_before.sql         Reusable test: one date must not come before another
