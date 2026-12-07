@@ -1,3 +1,4 @@
+{{ config(unique_key=['zip_code_prefix']) }}
 {#-
     One row per zip-code prefix. The raw file has ~1M rows because each prefix is
     listed many times with slightly different coordinates, so we average them.
@@ -19,6 +20,7 @@ select
     avg(lng)                                    as longitude,
     mode() within group (order by city)         as city,
     mode() within group (order by state)        as state,
-    count(*)                                    as raw_row_count
+    count(*)                                    as raw_row_count,
+    {{ watermark_columns() }}
 from typed
 group by zip_code_prefix

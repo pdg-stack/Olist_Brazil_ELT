@@ -3,6 +3,8 @@ version: 2
 # Silver = cleaned bronze: real types, fixed names, one row per business key.
 # Tests marked `severity: warn` check known quirks of the Olist data: they are
 # reported but do not stop the build.
+# Every silver model also has _created_at (row first inserted into silver) and
+# _updated_at (row values last changed).
 
 models:
   - name: customers

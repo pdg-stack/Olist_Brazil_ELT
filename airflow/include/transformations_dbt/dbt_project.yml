@@ -33,7 +33,12 @@ models:
   transformations_dbt:
     silver:
       +schema: silver
-      +materialized: table
+      # Silver is updated in place so _created_at and _updated_at stay true.
+      # "sync" is the custom strategy in macros/sync_strategy.sql.
+      +materialized: incremental
+      +incremental_strategy: sync
+      +on_schema_change: fail     # a changed column list must be handled on purpose
+      +full_refresh: false        # a full refresh would reset every watermark
     gold:
       +schema: gold
       +materialized: table

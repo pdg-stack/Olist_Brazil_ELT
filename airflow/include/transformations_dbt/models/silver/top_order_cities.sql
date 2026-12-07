@@ -1,5 +1,4 @@
-
-
+{{ config(unique_key=['state', 'city']) }}
 with orders as (
     {{ dedup_latest(source('bronze', 'orders'), ['order_id']) }}
 ),
@@ -9,7 +8,8 @@ customers as (
 )
 
 
-select state, city, order_count, ROUND(order_count::numeric  / grand_total * 100, 2) as order_share_pct
+select state, city, order_count, ROUND(order_count::numeric  / grand_total * 100, 2) as order_share_pct,
+    {{ watermark_columns() }}
                         from 
                         (
                         select *,

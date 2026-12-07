@@ -1,3 +1,4 @@
+{{ config(unique_key=['order_id']) }}
 {#-
     One row per order_id with real timestamps.
 
@@ -24,5 +25,6 @@ select
     lower(trim(order_status)) as order_status,
     {%- for column in timestamp_columns %}
     {{ cast_nullable(column, 'timestamp') }}{{ "," if not loop.last }}
-    {%- endfor %}
+    {%- endfor %},
+    {{ watermark_columns() }}
 from latest

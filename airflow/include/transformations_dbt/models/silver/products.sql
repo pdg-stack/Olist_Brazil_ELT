@@ -1,3 +1,4 @@
+{{ config(unique_key=['product_id']) }}
 {#-
     One row per product_id. The source headers misspell "length" as "lenght";
     we fix the names here so nothing downstream has to know about the typo.
@@ -22,5 +23,6 @@ select
     {{ cast_nullable('product_photos_qty', 'integer') }},
     {%- for column in numeric_columns %}
     {{ cast_nullable(column, 'numeric') }}{{ "," if not loop.last }}
-    {%- endfor %}
+    {%- endfor %},
+    {{ watermark_columns() }}
 from latest

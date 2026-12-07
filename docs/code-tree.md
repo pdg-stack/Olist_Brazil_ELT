@@ -55,11 +55,12 @@ airflow/
 
 ```
 transformations_dbt/
-├── dbt_project.yml            Project settings: silver and gold build as tables into their own schemas
+├── dbt_project.yml            Project settings: silver builds incrementally, gold as tables, each in its own schema
 ├── profiles.yml               Connection targets (dev, staging, prod); every value comes from environment variables
 ├── packages.yml               dbt packages (dbt_utils, used for the date spine and extra tests)
 ├── macros/
 │   ├── generate_schema_name.sql  Makes models land in plain schemas such as silver and gold
+│   ├── sync_strategy.sql      Watermark columns, and the insert/update/delete strategy silver uses
 │   ├── cast_nullable.sql      Turns empty text into NULL, then casts to the target type
 │   ├── dedup_latest.sql       Keeps the most recently loaded row per business key
 │   ├── br_region.sql          Maps a Brazilian state code to its macro-region
@@ -67,7 +68,7 @@ transformations_dbt/
 │   └── precip_band.sql        Buckets daily rainfall into dry, light or heavy
 ├── models/
 │   ├── sources/sources.yml    Declares the bronze tables as sources, with freshness rules
-│   ├── silver/                Cleaned bronze: real types, fixed names, one row per business key
+│   ├── silver/                Cleaned bronze, updated in place with _created_at and _updated_at
 │   │   ├── customers, sellers, products, geolocation
 │   │   ├── orders, order_items, order_payments, order_reviews
 │   │   ├── weather_observations, state_capitals
@@ -84,7 +85,7 @@ transformations_dbt/
 ├── tests/
 │   ├── generic/column_not_before.sql         Reusable test: one date must not come before another
 │   └── assert_payments_match_order_total.sql Warns when an order's payments differ from items plus freight by more than 1 BRL
-├── snapshots/                 Reserved for the slowly changing dimension snapshots (not built yet)
+├── snapshots/snapshots.yml    SCD type 2 history for dim_seller, dim_product, orders and order_reviews
 └── analyses/                  Reserved for ad hoc analysis queries (not built yet)
 ```
 

@@ -1,3 +1,4 @@
+{{ config(unique_key=['state', 'observed_at_utc']) }}
 {#-
     One row per state capital per hour. observed_at arrives as text in UTC, such
     as '2017-03-05T14:00'. The 14 numeric measures are cast in a loop so adding a
@@ -19,5 +20,6 @@ select
     {{ cast_nullable('observed_at', 'timestamp', alias='observed_at_utc') }},
     {%- for measure in measures %}
     {{ cast_nullable(measure, 'numeric') }}{{ "," if not loop.last }}
-    {%- endfor %}
+    {%- endfor %},
+    {{ watermark_columns() }}
 from latest
