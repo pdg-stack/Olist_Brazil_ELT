@@ -1,7 +1,8 @@
 """Ingest Olist and weather data into analytics_dev, up to the simulated date.
 
-Order of work: append the Olist CSVs from S3 into bronze, fetch the state capitals from github
-into bronze, then fetch hourly weather data for the given state capitals into bronze.
+Order of work: append the Olist CSVs from S3 into bronze, load the state capitals from a
+public GitHub dataset into bronze (first run only), then fetch hourly weather for those
+capitals into bronze.
 """
 
 import os
@@ -30,7 +31,7 @@ from include.job_log import job_run
     tags=["extract"],
 )
 def ingest_olist_bronze():
-    """Load bronze tables in parallel, then the state_capitals, then the weather."""
+    """Load the S3 tables in parallel, then the state capitals, then the weather."""
 
     @task
     def load_s3_table(table: str, **context):

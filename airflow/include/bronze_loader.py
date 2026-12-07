@@ -1,8 +1,16 @@
-"""Load Olist CSV files from S3 into insert-only bronze tables.
-Tables loaded from S3 into bronze: columns in CSV header order, and whether split by date.
+"""Load raw source data into the bronze schema.
 
-The product category translation file is deliberately not listed. It is never uploaded to S3
-or loaded by Airflow; it becomes a dbt seed (see the PRD, Phase 9).
+Two kinds of source are handled here:
+
+* Olist CSV files in S3, appended to insert-only tables. S3_TABLES_DICT lists each
+  table's columns (in CSV header order) and whether its files are split by date.
+* The 27 state capitals, downloaded from a public municipality dataset on GitHub.
+  bronze.state_capitals is created once; API_TABLES_DICT lists its columns.
+
+Hourly weather, the third source, is handled in weather_loader.py.
+
+The product category translation file is deliberately not listed. It is never uploaded
+to S3 or loaded by Airflow; it is a dbt seed (see the PRD, Phase 9).
 """
 
 import io
