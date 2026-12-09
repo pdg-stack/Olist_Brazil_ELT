@@ -1,0 +1,4 @@
+services:
+  scheduler:
+    volumes:
+      - ../.git:/usr/local/airflow/repo_git:ro

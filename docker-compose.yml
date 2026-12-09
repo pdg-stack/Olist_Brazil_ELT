@@ -1,0 +1,116 @@
+
+services:
+  warehouse_db:
+    image: postgres:16.16-trixie
+    container_name: warehouse_db
+    restart: always
+    environment:
+      - POSTGRES_USER=${ADMIN_USER}
+      - POSTGRES_PASSWORD=${ADMIN_PASSWORD}
+      - POSTGRES_DB=${WAREHOUSE_DB}
+      - EXTRACTOR_USER=${EXTRACTOR_USER}
+      - EXTRACTOR_PASSWORD=${EXTRACTOR_PASSWORD}
+      - DBT_USER=${DBT_USER}
+      - DBT_PASSWORD=${DBT_PASSWORD}
+      - SUPERSET_USER=${SUPERSET_USER}
+      - SUPERSET_PASSWORD=${SUPERSET_PASSWORD}
+    ports:
+    # laptop's 5433, as 5432 is used by the Airflow's Postgres
+      - "5433:5432"     
+    volumes:
+    # Persists your database data
+      - warehouse_db_data:/var/lib/postgresql/data
+    # This creates the DB if it doesn't exist
+      - ./warehouse/init:/docker-entrypoint-initdb.d
+
+
+  superset_metadata_db:
+    image: postgres:16.16-trixie
+    container_name: superset_metadata_db
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=${SUPERSET_METADB_ADMIN_USER}
+      - POSTGRES_PASSWORD=${SUPERSET_METADB_ADMIN_PASSWORD}
+      - POSTGRES_HOST=${SUPERSET_METADB_HOST}
+      - POSTGRES_PORT=${SUPERSET_METADB_PORT}
+      - POSTGRES_DB=${SUPERSET_METADB_DB}
+    ports:
+    # To avoid clashes with other postgres type containers running
+      - "5435:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${SUPERSET_METADB_ADMIN_USER} -d ${SUPERSET_METADB_DB}"]
+      interval: 10s
+      timeout: 10s
+      retries: 3
+    volumes:
+      - superset_db_data:/var/lib/postgresql/data
+  
+
+  superset-init:
+    build: ./superset
+    image: olist_superset:6.1.0
+    container_name: superset_init
+    depends_on:
+      superset_metadata_db:
+        condition: service_healthy
+    environment:
+    # These env vars are for superset metadata db connection. Warehouse DB creds will be setup in the Superset app UI itself, which in turn will be stored in the Metadata DB encrypted.
+      - POSTGRES_USER=${SUPERSET_METADB_ADMIN_USER}
+      - POSTGRES_PASSWORD=${SUPERSET_METADB_ADMIN_PASSWORD}
+      - POSTGRES_HOST=${SUPERSET_METADB_HOST}
+      - POSTGRES_PORT=${SUPERSET_METADB_PORT}
+      - POSTGRES_DB=${SUPERSET_METADB_DB}
+      - SUPERSET_SECRET_KEY=${SUPERSET_SECRET_KEY}
+      - SUPERSET_CONFIG_PATH=/app/pythonpath/superset_config.py
+    volumes:
+      - ./superset/superset_config.py:/app/pythonpath/superset_config.py
+    command: >
+      /bin/sh -c "
+      superset db upgrade &&
+      superset fab create-admin --username $SUPERSET_APP_ADMIN_USER --firstname Superset --lastname Admin --email \"$SUPERSET_APP_ADMIN_EMAIL\" --password $SUPERSET_APP_ADMIN_PASSWORD &&
+      superset init
+      "
+
+
+  superset:
+    build: ./superset
+    image: olist_superset:6.1.0
+    container_name: superset_app
+    restart: unless-stopped
+    depends_on:
+      superset_metadata_db:
+        condition: service_healthy
+      superset-init:
+        condition: service_completed_successfully
+    ports:
+      - "8088:8088"
+    environment:
+    # These env vars are for superset metadata db connection. Warehouse DB creds will be setup in the Superset app UI itself, which in turn will be stored in the Metadata DB encrypted.
+      - POSTGRES_USER=${SUPERSET_METADB_ADMIN_USER}
+      - POSTGRES_PASSWORD=${SUPERSET_METADB_ADMIN_PASSWORD}
+      - POSTGRES_HOST=${SUPERSET_METADB_HOST}
+      - POSTGRES_PORT=${SUPERSET_METADB_PORT}
+      - POSTGRES_DB=${SUPERSET_METADB_DB}
+      - SUPERSET_SECRET_KEY=${SUPERSET_SECRET_KEY}
+      - SUPERSET_CONFIG_PATH=/app/pythonpath/superset_config.py
+    volumes:
+      - ./superset/superset_config.py:/app/pythonpath/superset_config.py
+      - superset_home:/app/superset_home 
+    command: >
+      /bin/sh -c "
+      gunicorn
+      --bind '0.0.0.0:8088'
+      --access-logfile '-'
+      --error-logfile '-'
+      --workers 2
+      --worker-class gthread
+      --threads 4
+      --timeout 60
+      'superset.app:create_app()'
+      "
+
+
+volumes:
+  warehouse_db_data:
+  superset_db_data:
+  superset_home:

@@ -1,0 +1,29 @@
+version: 2
+sources:
+  - name: bronze
+    schema: bronze
+    config:
+      loaded_at_field: _created_at
+      freshness:
+        warn_after: {count: 2, period: day}
+    tables:
+      - name: orders
+      - name: order_items
+      - name: order_payments
+      - name: order_reviews
+      - name: weather_observations
+      - name: customers
+        config:
+          freshness: null     # loaded once, so it would always look stale
+      - name: geolocation
+        config:
+          freshness: null 
+      - name: products 
+        config:
+          freshness: null 
+      - name: sellers 
+        config:
+          freshness: null 
+      - name: state_capitals
+        config:
+          freshness: null 

@@ -1,0 +1,9 @@
+order_status,funnel_stage,funnel_order,is_final,counts_as_revenue
+created,placed,1,false,false
+approved,paid,2,false,true
+invoiced,paid,3,false,true
+processing,fulfilment,4,false,true
+shipped,fulfilment,5,false,true
+delivered,completed,6,true,true
+canceled,lost,7,true,false
+unavailable,lost,8,true,false

@@ -6,10 +6,11 @@ dist/
 wheels/
 *.egg-info
 
-# Virtual environments
+# Virtual environments and secrets
 .venv
 .env
 
 
-# Data files
+# Data and logs excluded
 data/
+logs/

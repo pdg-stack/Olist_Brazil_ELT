@@ -49,7 +49,7 @@ The dbt project sits inside the Airflow project, under include/. Postgres needs 
 ```
 olist-elt/
   airflow/                      Astro project: run Astro commands from here
-    dags/                       DAG files only: two backfills and the daily DAG
+    dags/                       DAG files only: the ingestion DAG and the daily DAG
     include/                    Python loader code, SQL and helpers the DAGs import
       dbt/                      the dbt project
         dbt_project.yml
@@ -105,23 +105,17 @@ Code is not data: DAGs, the dbt project and the startup SQL come from your repo,
 
 | Dataset | Source | Size and shape | How it enters the pipeline |
 | --- | --- | --- | --- |
-| Olist orders | [Kaggle `olistbr/brazilian-ecommerce`](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce), CC BY-NC-SA 4.0 | 9 CSVs, about 135 MB, about 100k orders from Sep 2016 to Oct 2018 | You split the files by date into S3 folders (one-time, below); Airflow loads each day into bronze |
-| Hourly weather | [Open-Meteo Historical Weather API](https://open-meteo.com/en/docs/historical-weather-api), no key, non-commercial free tier | Hourly rows for the cities you choose in Phase 6 | Airflow backfills history, then fetches one day per run |
-| Seeds | Hand-built CSVs in the dbt project | 7 small lookups: translation, states, category groups, order status, payment type, review buckets, holidays | Loaded by dbt seed, not by Python |
+| Olist orders | [Kaggle `olistbr/brazilian-ecommerce`](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce), CC BY-NC-SA 4.0 | 9 CSVs, about 135 MB, about 100k orders from Sep 2016 to Oct 2018 | You split the files by date into S3 folders (one-time, below); Airflow loads each day into bronze. The translation CSV is never uploaded to S3 or loaded by Airflow: it is deliberately kept back to become a dbt seed |
+| Hourly weather | [Open-Meteo Historical Weather API](https://open-meteo.com/en/docs/historical-weather-api), no key, non-commercial free tier | Hourly rows for the 27 state capitals | Airflow backfills history into bronze, then fetches new days on later runs |
+| Seeds | CSVs in the dbt project: hand-built, except the translation file from Kaggle | 7 small lookups: translation, states, category groups, order status, payment type, review buckets, holidays | Loaded by dbt seed, not by Python. Two further tables in the `seeds` schema (top order cities, state capitals) are written by Airflow in Phase 8 |
 
 The full seed list and the data quirks to clean in silver are in your Olist reference brief.
 
 **Which cities get weather**
 
-Capitals were only my shortcut to keep the call count tiny; nothing requires them. Open-Meteo weights each request by locations, days and variables, and the free tier allows 10,000 calls a day. The estimates below assume about 15 months of history and ten variables or fewer; check them against Open-Meteo's pricing page.
+Only the 27 state capitals. A capital's weather is the proxy for every city in the same state, so orders join to weather through the customer's state. This is rough, especially in large states, but it keeps the call count small: by my estimate, about 900 weighted calls for the history, well inside the free tier's limits.
 
-| Option | Locations | Backfill effort (my estimate) | Join accuracy |
-| --- | --- | --- | --- |
-| State capitals only | 27 | Minutes | Rough: one point per state |
-| Top cities by order volume (recommended) | 100 to 300, chosen to cover about 90% of orders | About 6,500 weighted calls for 200 cities, inside one day's cap | Good; every other order uses its nearest chosen city |
-| Every city in the orders | About 4,100 | About 130,000 weighted calls, two weeks or more under the cap | Best on paper, but nearby cities often share one weather grid cell, so extra points add little |
-
-You pick the list in Phase 6 after profiling orders by city; city coordinates come from the geolocation table (averaged per zip prefix).
+The capitals and their coordinates come from the public [municipios-brasileiros](https://github.com/kelvins/municipios-brasileiros) dataset (MIT licence), read over HTTPS from a pinned commit.
 
 **Simulated clock**
 
@@ -141,8 +135,8 @@ Yes, this happens in your own AWS account, because S3 is an AWS service; the dat
 5. **AWS command-line tool:** install it, configure a named profile for the uploader, and confirm you can list the empty bucket.
 6. **Kaggle:** create an account, generate an API token from your account settings (follow Kaggle's current instructions), and install the Kaggle command-line tool in a local Python environment. Alternatively, download the zip from the dataset page in your browser.
 7. **Download:** put the 9 CSVs in `data/` (git-ignored) and compare row counts with your reference brief.
-8. **Profile:** count orders per day and per customer city. This gives you the date range and the top-city list for weather.
-9. **Prep script (in `scripts/`):** for the transactional tables, assign each row an original date (orders, items and payments by the order's purchase date; reviews by their creation date) and write one file per table per day. Keep customers, products, sellers, geolocation and the translation table as single static files.
+8. **Profile:** count orders per day and per customer city to understand the date range and where orders come from.
+9. **Prep script (in `scripts/`):** for the transactional tables, assign each row an original date (orders, items and payments by the order's purchase date; reviews by their creation date) and write one file per table per day. Keep customers, products, sellers and geolocation as single static files. Leave `product_category_name_translation.csv` out: it is never uploaded to S3 or downloaded from there. This is deliberate, to showcase what dbt seeds can do. It stays in `data/raw/`, and after `dbt init` in Phase 9 you copy it by hand into the dbt project's seeds folder.
 10. **Upload:** sync the prepared files to the bucket under one top-level folder per table, with a date folder inside each transactional table and a separate static area.
 11. **Verify:** per-table row counts in S3 match the source, one day's file opens correctly, and the bucket is not public.
 
@@ -150,7 +144,7 @@ Yes, this happens in your own AWS account, because S3 is an AWS service; the dat
 
 ## Build steps
 
-Work in order; each phase ends with a check so you know it works before building on it. Phases 1 to 5 build the platform, 6 to 9 bring in data and email, and 10 onward are the logic. Syntax is deliberately left out: the "Look up" lines name what to search for.
+Work in order; each phase ends with a check so you know it works before building on it. Phases 1 to 5 build the platform, 6 to 8 bring in data, 9 to 12 are the logic and the daily pipeline, 13 adds email, and 14 onward cover dashboards, promotion and the final check. Syntax is deliberately left out: the "Look up" lines name what to search for.
 
 ### Phase 1: Project skeleton
 
@@ -205,9 +199,8 @@ Work in order; each phase ends with a check so you know it works before building
 
 ### Phase 6: Kaggle to S3 (one time)
 
-1. Follow the one-time setup section above, including the profiling that gives you the top-city list.
+1. Follow the one-time setup section above, including the profiling.
 2. Store the reader's keys in Airflow's secrets file and create an Airflow connection for S3.
-3. Write the chosen cities (name, coordinates) as a dbt seed file and as the input for the weather loader.
 
 *Done when:* a test task in Airflow lists and reads files from the bucket.
 
@@ -224,40 +217,36 @@ Work in order; each phase ends with a check so you know it works before building
 
 *Look up:* the task API, bulk-loading into Postgres, templated dates.
 
-### Phase 8: Bronze load for weather
+### Phase 8: Seed tables and weather
 
-1. Write a second backfill DAG that fetches hourly history for each chosen city, in chunks, with throttling and retries.
-2. Store raw hourly rows in bronze with a load timestamp, again rerun-safe.
+Extend the ingestion DAG so that its tasks run in this order:
 
-*Done when:* row count equals cities times hours for the period, with no gaps.
+1. **Bronze:** load the Olist tables from S3. The translation table is not part of this load: it is reserved for dbt seeds (Phase 9).
+2. **Seed tables** (after bronze):
+   - *Top order cities:* a Python task ranks cities (with their state) by order count from bronze, keeps those covering about 75% of orders, and writes them to a table in the `seeds` schema. It overwrites the whole table on every run, in one transaction.
+   - *State capitals:* a task fetches the capital of each state, with coordinates, from the public dataset and writes it to a table in the `seeds` schema. It runs only when the table does not exist, which means the first time; otherwise it is skipped.
+3. **Weather** (after the seed tables): fetch hourly history for the 27 capitals into bronze, with throttling and retries. Load only what is missing, adding rows and never changing them. A skipped capitals task must not skip this one.
 
-*Look up:* Open-Meteo request weighting and limits, retries in Airflow.
+Every task that writes a table logs to `audit.job_runs`. The loading role needs permission to create and rewrite tables in `seeds`, and dbt must be able to read them: update the startup scripts in `warehouse/init/`.
 
-### Phase 9: Gmail from Airflow
+*Done when:* the capitals table holds 27 rows and its task is skipped on the second run; the top-cities table is rebuilt without duplicates; and weather rows equal 27 times the number of hours in the period, with no gaps.
 
-1. In your Google account, turn on 2-Step Verification and create an app password for Airflow.
-2. Put the app password in Airflow's secrets file and point Airflow's email settings at Gmail's SMTP server with an encrypted connection.
-3. Write a throwaway DAG with one email task.
+*Look up:* task dependencies, skipping a task, trigger rules, Open-Meteo request weighting and limits, retries in Airflow.
 
-*Done when:* the test email arrives in your Gmail inbox (check spam once).
-
-*Look up:* Gmail SMTP settings, app passwords, Airflow's SMTP connection and email operator.
-
-*Fallback:* some Google accounts block app passwords (for example certain Workspace accounts); the alternative is the Gmail API with OAuth, which takes more setup.
-
-### Phase 10: dbt project
+### Phase 9: dbt project
 
 1. In your local uv environment, install dbt-core below 2.0 and dbt-postgres, then use dbt's init command to generate the project inside the Airflow project's include folder, so the Airflow containers already see it. The Docker venv from Phase 3 is separate and must pin the same versions.
 2. Write a profiles file with three targets (dev, staging, prod), each reading its host, database and credentials from environment variables (the host differs between your laptop and the Airflow containers).
 3. Override schema naming so layers land in plain `bronze`, `silver` and `gold` schemas in each database.
-4. Declare bronze tables as sources with freshness rules, add the seeds, and add a utility package for the date spine.
+4. Declare bronze tables as sources with freshness rules, add the seeds, declare the two Airflow-written tables in `seeds` as sources, and add a utility package for the date spine.
 5. Run dbt by hand inside the scheduler container before any DAG uses it.
+6. **Translation seed (manual step):** after `dbt init`, copy `data/raw/product_category_name_translation.csv` by hand into the dbt project's seeds folder and load it with `dbt seed`. It bypasses S3 and Airflow on purpose, to showcase dbt seeds: a small, static lookup kept in version control and loaded by dbt alone.
 
 *Done when:* dbt's connection check passes for all three targets.
 
 *Look up:* dbt profiles and targets, custom schema naming, sources and freshness, packages.
 
-### Phase 11: Silver layer
+### Phase 10: Silver layer
 
 1. Write one silver model per source table: correct types, rename the misspelled columns, remove duplicates, average geolocation per zip prefix.
 2. Add generic tests (unique, not null, relationships, accepted values).
@@ -265,30 +254,29 @@ Work in order; each phase ends with a check so you know it works before building
 
 *Done when:* a dbt build of silver passes in dev.
 
-### Phase 12: Snapshots and gold layer
+### Phase 11: Snapshots and gold layer
 
 1. Olist data is static, so write a small script that changes a few seller or product attributes in bronze over time to create history.
 2. Add snapshots on those dimensions (slowly changing, type 2).
-3. Build gold: order, payment and review facts, dimensions, a date dimension with the holidays seed, and a few KPI models.
+3. Build gold: order, payment and review facts, dimensions, a date dimension with the holidays seed, and a few KPI models. Join weather to orders through the customer's state and its capital.
 4. Add tests on gold, an analysis query, and generate the dbt docs.
 
 *Done when:* a changed seller shows two versions in its snapshot and gold tests pass.
 
 *Look up:* dbt snapshot strategies, fan-out joins, exposures.
 
-### Phase 13: Daily DAG
+### Phase 12: Daily DAG
 
 Task order, each failing the run if it fails:
 
 1. Branch check: the active git branch must match the chosen environment.
-2. Load that simulated day's files from S3 into bronze, and that day's weather.
+2. Load that simulated day's files from S3 into bronze, then refresh the seed tables, then fetch the new weather for the capitals (the Phase 8 order).
 3. Seeds, then seed tests.
 4. Source freshness and bronze tests.
 5. Silver run, then silver tests.
 6. Snapshots.
 7. Gold run, then gold tests.
 8. Refresh Superset's cache.
-9. Send the Gmail summary (it runs only if every task before it passed): environment, simulated date, row counts per layer.
 
 Also: the environment is a dropdown parameter on the run; only one run is allowed at a time; the simulated date comes from the run date.
 
@@ -296,9 +284,22 @@ Also: the environment is a dropdown parameter on the run; only one run is allowe
 
 *Look up:* BashOperator, calling a program inside a venv, and Cosmos (a package that turns each dbt model into its own Airflow task) as a later upgrade.
 
-*Done when:* a dev run goes green and the email arrives in your Gmail inbox.
+*Done when:* a dev run goes green.
 
-*Look up:* DAG parameters, templated dates, `max_active_runs`, the email operator, running dbt from a task.
+*Look up:* DAG parameters, templated dates, `max_active_runs`, running dbt from a task.
+
+### Phase 13: Gmail from Airflow
+
+1. In your Google account, turn on 2-Step Verification and create an app password for Airflow.
+2. Put the app password in Airflow's secrets file and point Airflow's email settings at Gmail's SMTP server with an encrypted connection.
+3. Write a throwaway DAG with one email task.
+4. Add a final task to the daily DAG that sends the Gmail summary (it runs only if every task before it passed): environment, simulated date, row counts per layer.
+
+*Done when:* the test email arrives in your Gmail inbox (check spam once), and a green dev run of the daily DAG sends its summary there.
+
+*Look up:* Gmail SMTP settings, app passwords, Airflow's SMTP connection and email operator.
+
+*Fallback:* some Google accounts block app passwords (for example certain Workspace accounts); the alternative is the Gmail API with OAuth, which takes more setup.
 
 ### Phase 14: Superset dashboards
 
@@ -324,8 +325,8 @@ Also: the environment is a dropdown parameter on the run; only one run is allowe
 
 **Decide before Phase 6**
 
-- **Weather cities:** the doc recommends the top cities covering about 90% of orders; capitals only is the cheap fallback.
-- **Which date partitions each table:** suggest order purchase date for orders, items and payments, and review creation date for reviews. Customers, products, sellers, geolocation and the translation table load once in full.
+- **Weather locations:** state capitals only, each standing in for every city in its state.
+- **Which date partitions each table:** suggest order purchase date for orders, items and payments, and review creation date for reviews. Customers, products, sellers and geolocation load once in full; the translation table is a dbt seed.
 - **Future timestamps:** an order bought on day X has a delivery date after X. Decide whether to blank those in silver until the simulated date reaches them, or accept the leak for simplicity.
 - **Where Superset keeps its metadata:** the doc puts it in a fourth database on the warehouse server to save a container. The alternative is its own Postgres container, which keeps dashboards safe from warehouse resets at the cost of one more container and volume.
 
