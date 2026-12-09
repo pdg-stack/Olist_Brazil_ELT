@@ -119,7 +119,7 @@ scripts/
 superset/
 ├── Dockerfile                 Superset image with the Postgres driver added
 ├── superset_config.py         Superset settings; reads secrets from the environment
-└── dashboards/                Exported dashboards (empty until Phase 14)
+└── dashboards/                Exported dashboards: olist_brazil_dashboard.zip (import it in Superset; the database password is not included)
 
 docs/
 ├── aws_s3_setup.md            How to create the private S3 bucket, the IAM users and the keys
