@@ -177,6 +177,34 @@ Expected row counts for the split tables:
 
 `upload` sends every CSV under `data/processed/` to `s3://YOUR_BUCKET/<S3_PREFIX>/`, keeping the same layout. It uploads about 2,500 files one at a time, so allow several minutes. Afterwards, check a few objects in the S3 console.
 
+## 9. Optional: add a changed sellers file (to test snapshots)
+
+The Olist sellers never change, so the SCD type 2 snapshot on `dim_seller` would never show a second version. `scripts/change_seller_in_s3.py` fixes that by adding **one extra file** to the sellers folder:
+
+```
+s3://YOUR_BUCKET/<S3_PREFIX>/sellers/sellers.csv                       original, loaded once
+s3://YOUR_BUCKET/<S3_PREFIX>/sellers/sellers_change_<UTC timestamp>.csv   one row: a seller with a new city
+```
+
+It is a separate, new file because the bronze loader remembers every S3 file it has loaded and skips it afterwards, so editing `sellers.csv` in place would never be picked up. The new file holds the same four columns as `sellers.csv`, with one seller's `seller_city` replaced.
+
+```powershell
+uv run python scripts/change_seller_in_s3.py --dry-run    # preview, uploads nothing
+uv run python scripts/change_seller_in_s3.py              # upload the file
+```
+
+Options: `--seller-id <id>` picks the seller (default: the first in the file) and `--new-city <name>` sets the city (default: `curitiba`). The script uses the same uploader keys as `stage_data_s3.py`, so no extra setup is needed.
+
+What happens next: the next ingestion run loads the file into `bronze.sellers` as a newer row for the same `seller_id`. Silver then updates that seller (`_updated_at` moves), and `dim_seller_snapshot` keeps both versions.
+
+Things to know:
+- **Optional and test-only.** The pipeline works without it. Skip it if you do not want fake history.
+- **Shared by every environment.** All environments read the same bucket, so dev, staging and prod each load the change the first time they ingest after the upload.
+- **Row counts.** After it is loaded, `bronze.sellers` has one more row than `sellers.csv` (3,095 + 1). Silver still has one row per seller.
+- **Removing the file from S3 does not undo it.** Bronze is insert-only, so a row that was already loaded stays.
+- **Do not re-run `upload` expecting to remove it.** `upload` only adds files; it never deletes.
+- Each run of the script creates a new file with a new timestamp, so running it twice with different cities creates a third version.
+
 ## Security rules
 
 - Never commit `.env` files or access keys. Only variable names go in `.env.example`.

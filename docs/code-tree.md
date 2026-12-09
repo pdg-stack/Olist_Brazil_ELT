@@ -121,6 +121,7 @@ superset/
 
 docs/
 ├── aws_s3_setup.md            How to create the private S3 bucket, the IAM users and the keys
+├── architecture.md            Architecture and system design (placeholder outline; sections not written yet)
 ├── code-tree.md               This file
 └── prd/                       Product requirement document and the Olist dataset reference brief
 ```
