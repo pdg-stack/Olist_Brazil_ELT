@@ -12,8 +12,9 @@ Order: ingest_olist_bronze -> transform_olist -> refresh_superset
 
 from airflow.sdk import Param, dag, task
 from airflow.providers.standard.operators.trigger_dagrun import TriggerDagRunOperator
+from airflow.exceptions import AirflowFailException
 from pendulum import datetime, duration
-
+from include.helper import env_git_branch_mapping, get_git_branch
 
 
 
@@ -41,6 +42,20 @@ def daily_pipeline():
         "environment": "{{ params.environment }}",
         "run_date": "{{ params.run_date or '' }}",   # '' when left blank
     }
+
+    @task(retries=0)
+    def check_env_branch(**context):
+    
+        environment = context["params"]["environment"]
+        expected_branch = env_git_branch_mapping(environment)
+        actual_branch = get_git_branch()
+
+        if actual_branch != expected_branch:
+            raise AirflowFailException(
+                f"Environment '{environment}' needs git branch '{expected_branch}', "
+                f"but the repository is on '{actual_branch}'"
+            )
+        
 
     ingest_olist_bronze = TriggerDagRunOperator(
         task_id="extract",
@@ -73,7 +88,7 @@ def daily_pipeline():
                 conf = conf
             )
     
-    ingest_olist_bronze >> transform_olist >> refresh_superset
+    check_env_branch() >> ingest_olist_bronze >> transform_olist >> refresh_superset
 
 
 daily_pipeline()

@@ -33,12 +33,13 @@ warehouse/init/
 ```
 airflow/
 ├── Dockerfile                 Airflow image plus an isolated virtual environment holding dbt
+├── docker-compose.override.yml  Mounts the repo's .git folder (read-only) into the scheduler so the daily DAG can check the git branch
 ├── packages.txt               System (apt) packages for the image, such as git
 ├── requirements.txt           Python packages for Airflow itself
 ├── .env.example               Template for Airflow's environment (connections, bucket name, dbt settings)
 ├── dags/
 │   ├── ingest_olist_bronze.py Loads the Olist CSVs from S3, the state capitals and hourly weather into bronze
-│   ├── daily_pipeline.py      Parent DAG (daily): triggers ingest, transform and Superset refresh in order, passing the environment and run date
+│   ├── daily_pipeline.py      Parent DAG (daily): checks the git branch matches the environment, then triggers ingest, transform and Superset refresh in order
 │   ├── transform_olist.py     Runs dbt in its virtual environment for the chosen environment, one task per step (seeds, silver, gold, tests, snapshots)
 │   ├── refresh_superset.py    Placeholder for refreshing Superset after a run
 │   ├── dbt_pipeline.py        Astro sample DAG that runs dbt (to be replaced by the daily DAG)
@@ -47,7 +48,7 @@ airflow/
 ├── include/                   Code shared by the DAGs
 │   ├── bronze_loader.py       Table definitions and loaders for the S3 files and the state capitals
 │   ├── weather_loader.py      Fetches hourly weather from Open-Meteo and inserts it into bronze
-│   ├── helper.py              Maps the real run date to the simulated date (a 3,290-day shift) and an environment to its database
+│   ├── helper.py              Maps the real run date to the simulated date (a 3,290-day shift), an environment to its database and required git branch, and reads the checked-out branch
 │   ├── job_log.py             Writes each task's outcome to audit.job_runs
 │   └── transformations_dbt/   The dbt project (see below)
 └── tests/dags/                Astro's DAG integrity test
