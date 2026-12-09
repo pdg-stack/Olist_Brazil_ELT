@@ -214,6 +214,9 @@ models:
               arguments:
                 to: ref('orders')
                 field: order_id
+              config:
+                severity: warn        # ~64 Olist reviews are dated before their order's purchase, so
+                                      # on a replay the review can load before its order exists
       - name: review_score
         data_tests:
           - not_null

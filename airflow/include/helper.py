@@ -10,3 +10,13 @@ def get_cutoff(run_date):
     base = parse(run_date) if run_date else today("Asia/Kolkata")
     return base.subtract(days=SHIFT_DAYS).date()
 
+
+def env_db_mapping(env):
+
+    map = {
+        "dev": "analytics_dev",
+        "staging": "analytics_staging",
+        "prod": "analytics_prod",
+    }
+
+    return map[env]

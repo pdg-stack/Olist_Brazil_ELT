@@ -3,13 +3,18 @@
 from contextlib import contextmanager
 
 @contextmanager
-def job_run(conn, context, schema, table):
+def job_run(conn, context, schema, table, partial_commits=False):
     """Wrap one task's changes to a table with an audit row.
 
     Inserts a 'started' row and commits it, then yields a dict of change counts
     for the caller to fill in. On success the changes and the 'success' status
-    are committed together. On an exception the changes are rolled back, the row
-    is marked 'failed' and the exception is raised again.
+    are committed together. On an exception the uncommitted changes are rolled
+    back, the row is marked 'failed' and the exception is raised again.
+
+    partial_commits: set True when the caller commits after each unit of work
+    (for example one weather capital) and adds to the counts only after that
+    commit. A failure then reports the counts of the work that really was kept,
+    instead of zero.
 
     Example:
         with job_run(conn, context, "bronze", "orders") as counts:
@@ -35,9 +40,10 @@ def job_run(conn, context, schema, table):
         # if there's any execption in the with-block
                 
         conn.rollback()
-        # insert 'failed' row with change_counts = 0
+        # insert 'failed' row: zero counts, unless earlier work was already committed
         no_changes = {"inserted": 0, "updated": 0, "deleted": 0}   # rolled back
-        _close_row(conn, context, schema, table, 'failed', no_changes, error_message=str(exc)[:2000])
+        reported = change_counts if partial_commits else no_changes
+        _close_row(conn, context, schema, table, 'failed', reported, error_message=str(exc)[:2000])
         conn.commit()
         raise
 

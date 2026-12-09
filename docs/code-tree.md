@@ -15,8 +15,7 @@ Olist_Brazil_ELT/
 ├── warehouse/                 Startup SQL and shell scripts for the warehouse database
 ├── superset/                  Superset image and configuration
 ├── scripts/                   One-off scripts and notebooks run from the laptop
-├── docs/                      Setup guides and this file
-├── prd/                       Product requirement document and dataset reference brief
+├── docs/                      Setup guides, this file, and the product requirement document (docs/prd/)
 └── data/                      Local CSV files (git-ignored): raw Kaggle files and the S3 staging copies
 ```
 
@@ -39,13 +38,16 @@ airflow/
 ├── .env.example               Template for Airflow's environment (connections, bucket name, dbt settings)
 ├── dags/
 │   ├── ingest_olist_bronze.py Loads the Olist CSVs from S3, the state capitals and hourly weather into bronze
+│   ├── daily_pipeline.py      Parent DAG (daily): triggers ingest, transform and Superset refresh in order, passing the environment and run date
+│   ├── transform_olist.py     Runs dbt in its virtual environment for the chosen environment, one task per step (seeds, silver, gold, tests, snapshots)
+│   ├── refresh_superset.py    Placeholder for refreshing Superset after a run
 │   ├── dbt_pipeline.py        Astro sample DAG that runs dbt (to be replaced by the daily DAG)
 │   ├── test_dag.py            Smoke test: dbt installed and warehouse reachable
 │   └── test_s3_dag.py         Smoke test: Airflow can read the S3 bucket
 ├── include/                   Code shared by the DAGs
 │   ├── bronze_loader.py       Table definitions and loaders for the S3 files and the state capitals
 │   ├── weather_loader.py      Fetches hourly weather from Open-Meteo and inserts it into bronze
-│   ├── sim_clock.py           Maps the real run date to the simulated date (a 3,290-day shift)
+│   ├── helper.py              Maps the real run date to the simulated date (a 3,290-day shift) and an environment to its database
 │   ├── job_log.py             Writes each task's outcome to audit.job_runs
 │   └── transformations_dbt/   The dbt project (see below)
 └── tests/dags/                Astro's DAG integrity test
@@ -109,6 +111,7 @@ The `seeds` schema is filled only by `dbt seed`. Two lookups that might look lik
 ```
 scripts/
 ├── stage_data_s3.py           Downloads the dataset from Kaggle, splits it by day and uploads it to S3
+├── change_seller_in_s3.py     Uploads a one-row sellers file with a changed city, to create history for the snapshots
 └── notebooks/01_eda_olist.ipynb  Exploratory analysis that informed the partitioning and weather decisions
 
 superset/
@@ -118,7 +121,6 @@ superset/
 
 docs/
 ├── aws_s3_setup.md            How to create the private S3 bucket, the IAM users and the keys
-└── code-tree.md               This file
-
-prd/                           Product requirement document and the Olist dataset reference brief
+├── code-tree.md               This file
+└── prd/                       Product requirement document and the Olist dataset reference brief
 ```

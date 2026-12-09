@@ -2,12 +2,29 @@
 
 Loads are insert-only and incremental: each state continues from the day after
 its latest stored observation. Observation times are in GMT.
+
+The API is free and occasionally slow, so every request is retried (see fetch_hourly).
 """
 
 from datetime import date, timedelta
 import requests
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 
 FIRST_WEATHER_DATE = date(2016, 9, 1)  # the month of the first Olist order
+
+ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
+
+# Request limits: wait up to 10 s to connect and 60 s for the reply. The API sometimes
+# takes longer than 30 s to answer even a small request.
+CONNECT_TIMEOUT_S = 10
+READ_TIMEOUT_S = 60
+
+# Retry a failed request up to MAX_RETRIES more times. The pause before each retry
+# grows (BACKOFF_SECONDS x 1, 2, 4, ...), so a struggling API gets time to recover.
+MAX_RETRIES = 4
+BACKOFF_SECONDS = 2
+RETRY_STATUS_CODES = [429, 500, 502, 503, 504]  # rate limited, or a server-side problem
 
 # requested from the API and stored under the same column names
 HOURLY_VARIABLES = [
@@ -89,17 +106,36 @@ def next_start_date(conn, state):
     return date.fromisoformat(latest) + timedelta(days=1)
 
 
+def _session_with_retries():
+    """Return a requests session that retries timeouts and temporary server errors.
+
+    Only GET requests are retried, which is safe because reading weather changes nothing.
+    If the server sends a Retry-After header (as it does when rate limiting), it is obeyed.
+    """
+    retry = Retry(
+        total=MAX_RETRIES,
+        backoff_factor=BACKOFF_SECONDS,
+        status_forcelist=RETRY_STATUS_CODES,
+        allowed_methods=["GET"],
+        raise_on_status=False,  # after the last retry, let raise_for_status() report the code
+    )
+    session = requests.Session()
+    session.mount("https://", HTTPAdapter(max_retries=retry))
+    session.mount("http://", HTTPAdapter(max_retries=retry))
+    return session
+
+
 def fetch_hourly(latitude, longitude, start, end):
     """Return hourly observations for one location from the Open-Meteo archive.
 
     start and end are inclusive dates. The result is one dict per hour with a
-    "time" key plus one key per name in HOURLY_VARIABLES. Raises on an HTTP error.
+    "time" key plus one key per name in HOURLY_VARIABLES. Timeouts and temporary
+    server errors are retried (see MAX_RETRIES); raises if they keep failing, or on
+    any other HTTP error.
 
     Example: fetch_hourly("-23.5", "-46.6", date(2016, 9, 1), date(2016, 9, 2))
     returns 48 rows.
     """
-    url ="https://archive-api.open-meteo.com/v1/archive"
-
     params = {
         "latitude": latitude,
         "longitude": longitude,
@@ -109,7 +145,10 @@ def fetch_hourly(latitude, longitude, start, end):
         "timezone": "GMT",
     }
 
-    response = requests.get(url, params=params, timeout=30)
+    with _session_with_retries() as session:
+        response = session.get(
+            ARCHIVE_URL, params=params, timeout=(CONNECT_TIMEOUT_S, READ_TIMEOUT_S)
+        )
     response.raise_for_status()
 
     hourly = response.json()["hourly"]
