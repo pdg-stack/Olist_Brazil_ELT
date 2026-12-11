@@ -1,0 +1,61 @@
+# SCD type 2 history. dbt adds dbt_valid_from and dbt_valid_to to each row; the
+# current version has dbt_valid_to = null. A snapshot only sees what exists when
+# it runs, so run it after every silver and gold build (dbt build does this).
+#
+# hard_deletes: invalidate closes the current version when a key disappears.
+# Note: dbt_valid_from is REAL time, not the simulated clock.
+
+snapshots:
+  # Gold dimensions carry no watermark, so changes are found by comparing columns.
+  - name: dim_seller_snapshot
+    relation: ref('dim_seller')
+    config:
+      schema: snapshots
+      unique_key: seller_id
+      strategy: check
+      check_cols:
+        - seller_city
+        - seller_state
+        - seller_region
+        - seller_zip_code_prefix
+        - seller_latitude
+        - seller_longitude
+      hard_deletes: invalidate
+
+  - name: dim_product_snapshot
+    relation: ref('dim_product')
+    config:
+      schema: snapshots
+      unique_key: product_id
+      strategy: check
+      check_cols:
+        - category_name_pt
+        - category_name_en
+        - category_group
+        - product_name_length
+        - product_description_length
+        - product_photos_qty
+        - product_weight_g
+        - product_length_cm
+        - product_height_cm
+        - product_width_cm
+      hard_deletes: invalidate
+
+  # Silver tables have a trustworthy _updated_at, so that is enough.
+  - name: orders_snapshot
+    relation: ref('orders')
+    config:
+      schema: snapshots
+      unique_key: order_id
+      strategy: timestamp
+      updated_at: _updated_at
+      hard_deletes: invalidate
+
+  - name: order_reviews_snapshot
+    relation: ref('order_reviews')
+    config:
+      schema: snapshots
+      unique_key: [review_id, order_id]
+      strategy: timestamp
+      updated_at: _updated_at
+      hard_deletes: invalidate

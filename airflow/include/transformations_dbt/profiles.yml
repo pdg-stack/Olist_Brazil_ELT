@@ -1,0 +1,30 @@
+transformations_dbt:        # must match "profile:" in dbt_project.yml
+  target: dev
+  outputs:
+    dev:
+      type: postgres
+      host: "{{ env_var('DBT_POSTGRES_HOST') }}"
+      port: "{{ env_var('DBT_POSTGRES_PORT') | as_number }}"
+      user: "{{ env_var('DBT_POSTGRES_USER') }}"
+      password: "{{ env_var('DBT_POSTGRES_PASSWORD') }}"
+      schema: "{{ env_var('DBT_POSTGRES_SCHEMA') }}"
+      dbname: "{{ env_var('DBT_POSTGRES_DB_DEV', 'analytics_dev') }}"
+      threads: 4
+    staging:
+      type: postgres
+      host: "{{ env_var('DBT_POSTGRES_HOST') }}"
+      port: "{{ env_var('DBT_POSTGRES_PORT') | as_number }}"
+      user: "{{ env_var('DBT_POSTGRES_USER') }}"
+      password: "{{ env_var('DBT_POSTGRES_PASSWORD') }}"
+      schema: "{{ env_var('DBT_POSTGRES_SCHEMA') }}"
+      dbname: "{{ env_var('DBT_POSTGRES_DB_STAGING', 'analytics_staging') }}"
+      threads: 4
+    prod:
+      type: postgres
+      host: "{{ env_var('DBT_POSTGRES_HOST') }}"
+      port: "{{ env_var('DBT_POSTGRES_PORT') | as_number }}"
+      user: "{{ env_var('DBT_POSTGRES_USER') }}"
+      password: "{{ env_var('DBT_POSTGRES_PASSWORD') }}"
+      schema: "{{ env_var('DBT_POSTGRES_SCHEMA') }}"
+      dbname: "{{ env_var('DBT_POSTGRES_DB_PROD', 'analytics_prod') }}"
+      threads: 4

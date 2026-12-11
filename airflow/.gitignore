@@ -13,6 +13,7 @@ airflow.cfg
 airflow.db
 .astro/*.local.yml
 .astro/*.local.yaml
+.user.yml
 
 **/.astro/dbt_metadata.json
 **/.astro/*manifest*.slim.json

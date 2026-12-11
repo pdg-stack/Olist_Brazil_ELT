@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [staging, main]
+
+permissions:
+  contents: read
+
+jobs:
+  project-loads:
+    name: project-loads
+    runs-on: ubuntu-latest
+    env:
+      AIRFLOW_HOME: ${{ github.workspace }}/airflow
+      AIRFLOW__CORE__DAGS_FOLDER: ${{ github.workspace }}/airflow/dags
+      AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+      PYTHONPATH: ${{ github.workspace }}/airflow
+      DBT_POSTGRES_HOST: localhost
+      DBT_POSTGRES_PORT: "5432"
+      DBT_POSTGRES_USER: ci
+      DBT_POSTGRES_PASSWORD: ci
+      DBT_POSTGRES_SCHEMA: public
+      DBT_DIR: airflow/include/transformations_dbt
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --frozen
+      - run: uv run dbt deps --project-dir $DBT_DIR --profiles-dir $DBT_DIR --target dev
+      - run: uv run dbt parse --project-dir $DBT_DIR --profiles-dir $DBT_DIR --target dev
+      - run: uv run python airflow/tests/check_dags_load.py
+
+  secret-scan:
+    name: secret-scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
