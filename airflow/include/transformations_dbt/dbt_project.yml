@@ -18,6 +18,11 @@ seed-paths: ["seeds"]
 macro-paths: ["macros"]
 snapshot-paths: ["snapshots"]
 
+# After every dbt command, record each table it built (or failed to build) in audit.job_runs.
+# Only does something when dbt runs inside Airflow; see macros/audit_log.sql.
+on-run-end:
+  - "{{ log_results_to_audit(results) }}"
+
 clean-targets:         # directories to be removed by `dbt clean`
   - "target"
   - "dbt_packages"

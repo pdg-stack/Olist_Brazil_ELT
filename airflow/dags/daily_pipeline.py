@@ -21,8 +21,9 @@ from airflow.providers.smtp.operators.smtp import EmailOperator
 from airflow.exceptions import AirflowFailException
 
 from pendulum import datetime, duration
-from include.summary import (ALL_TRANSFORM_TASKS, build_email_html, collect_failures,
-                             read_database_facts, summarise_layers)
+from include.airflow_api import read_dag_runs
+from include.summary import (build_email_html, child_run_ids, collect_failures, read_database_facts,
+                             summarise_dags, summarise_layers)
 from include.helper import get_cutoff, env_db_mapping, env_git_branch_mapping, get_git_branch
 
 
@@ -104,36 +105,42 @@ def daily_pipeline():
 
     @task(trigger_rule="all_done", retries=0)
     def build_summary(**context):
-        """Work out the run's final status and build the email: a table per layer plus failures."""
+        """Work out the run's final status and build the email.
+
+        Tables per layer come from audit.job_runs; DAG and task figures come from Airflow's
+        REST API. Either source can be down: the email still goes out, with a note.
+        """
         environment = context["params"]["environment"]
         simulated_date = get_cutoff(context["params"]["run_date"])
         run_id = context["run_id"]
-        # These are the run ids given to the child runs in the trigger tasks above
-        ingest_run_id = f"{run_id}__extract"
-        transform_run_id = f"{run_id}__transform"
-
-        def states_of(dag_id, task_ids, dag_run_id):
-            """Task states of one DAG run, or {} if that run was never created."""
-            try:
-                return context["ti"].get_task_states(
-                    dag_id=dag_id, task_ids=task_ids, run_ids=[dag_run_id]
-                ).get(dag_run_id, {})
-            except Exception:
-                return {}
-
-        parent_states = states_of(context["dag"].dag_id, PIPELINE_TASKS, run_id)
-        transform_states = states_of("transform_olist", ALL_TRANSFORM_TASKS, transform_run_id)
-        problems = {task: state for task, state in parent_states.items() if state != "success"}
+        runs = child_run_ids(run_id)         # the run ids given to the child runs above
 
         notes = [
-            "Silver rows added/updated are rows created or changed since this run started; "
-            "silver deletes are not tracked yet (n/a).",
-            "Gold is rebuilt on every run, so only its total rows are shown.",
-            "Time, try and error text exist only for ingestion jobs (audit.job_runs); "
-            "for other tasks, open the task log.",
+            "Layers: every task writes one audit.job_runs row per table it touches; only the "
+            "latest attempt per table counts.",
+            "Silver changes are exact (inserted, updated, deleted). Seeds and gold are rebuilt, so "
+            "'added' is the size of the rebuilt table. Snapshot 'added' is new versions and "
+            "'updated' is versions closed.",
+            "DAG durations run from start to end; the pipeline's total is its time so far.",
         ]
+
+        try:                                   # the email must still go out if Airflow's API is down
+            airflow = read_dag_runs(runs)
+        except Exception as exc:
+            airflow = {}
+            notes.append(f"Airflow run details unavailable: {exc}")
+
+        parent_tasks = airflow.get("daily_pipeline", {}).get("tasks", [])
+        if parent_tasks:
+            parent_states = {t["task_id"]: t["state"] for t in parent_tasks}
+        else:                                  # fall back to the Task SDK for the parent's states
+            parent_states = context["ti"].get_task_states(
+                dag_id=context["dag"].dag_id, task_ids=PIPELINE_TASKS, run_ids=[run_id]
+            ).get(run_id, {})
+        problems = {t: s for t, s in parent_states.items() if t in PIPELINE_TASKS and s != "success"}
+
         try:                                   # the email must still go out if the database is down
-            facts = read_database_facts(environment, ingest_run_id, context["dag_run"].start_date)
+            facts = read_database_facts(environment, [runs["ingest_olist_bronze"], runs["transform_olist"]])
         except Exception as exc:
             facts = {}
             notes.append(f"Database figures unavailable: {exc}")
@@ -148,11 +155,11 @@ def daily_pipeline():
             except Exception:
                 pass
 
-        layer_rows = summarise_layers(transform_states, facts)
-        failures = collect_failures(run_id, parent_states, transform_run_id, transform_states,
-                                    ingest_run_id, facts, extra_messages)
+        layer_rows = summarise_layers(facts, airflow.get("transform_olist", {}).get("tasks", []))
+        dag_rows = summarise_dags(airflow)
+        failures = collect_failures(facts, airflow, extra_messages)
         status = "FAILED" if problems else "SUCCESS"
-        html = build_email_html(environment, simulated_date, status, layer_rows, failures, notes)
+        html = build_email_html(environment, simulated_date, status, layer_rows, dag_rows, failures, notes)
         return {"status": status, "simulated_date": str(simulated_date), "html": html}
 
 
