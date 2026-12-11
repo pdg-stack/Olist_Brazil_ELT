@@ -22,6 +22,11 @@ PROJECT_DIR = "/usr/local/airflow/include/transformations_dbt"
 # The target is a template, so Airflow fills it in from the run's params
 TARGET = "--target {{ params.environment }}"
 
+# dbt records every table it builds in audit.job_runs (macros/audit_log.sql). It needs this
+# task instance's id for the audit row; the other ids (DAG, task, run, try number) come from
+# the AIRFLOW_CTX_* variables that the BashOperator always sets.
+AUDIT_ENV = {"AIRFLOW_TI_ID": "{{ ti.id }}"}
+
 SILVER = "path:models/silver"
 GOLD = "path:models/gold"
 
@@ -73,6 +78,8 @@ def transform_olist():
                 f"{DBT} {dbt_arguments} "
                 f"--project-dir {PROJECT_DIR} --profiles-dir {PROJECT_DIR} {TARGET}"
             ),
+            env=AUDIT_ENV,
+            append_env=True,   # keep the container's variables (DBT_POSTGRES_*, PATH) as well
             retries=retries,
         )
         if previous_task:

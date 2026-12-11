@@ -41,7 +41,7 @@ airflow/
 │   ├── ingest_olist_bronze.py Loads the Olist CSVs from S3, the state capitals and hourly weather into bronze
 │   ├── daily_pipeline.py      Parent DAG (daily): checks the git branch matches the environment, then triggers ingest, transform and Superset refresh in order
 │   ├── transform_olist.py     Runs dbt in its virtual environment for the chosen environment, one task per step (seeds, silver, gold, tests, snapshots)
-│   ├── refresh_superset.py    Placeholder for refreshing Superset after a run
+│   ├── refresh_superset.py    Checks Superset points at this environment, re-syncs the dashboard's datasets and checks every chart's query
 │   ├── dbt_pipeline.py        Astro sample DAG that runs dbt (to be replaced by the daily DAG)
 │   ├── test_dag.py            Smoke test: dbt installed and warehouse reachable
 │   └── test_s3_dag.py         Smoke test: Airflow can read the S3 bucket
@@ -49,8 +49,10 @@ airflow/
 │   ├── bronze_loader.py       Table definitions and loaders for the S3 files and the state capitals
 │   ├── weather_loader.py      Fetches hourly weather from Open-Meteo and inserts it into bronze
 │   ├── helper.py              Maps the real run date to the simulated date (a 3,290-day shift), an environment to its database and required git branch, and reads the checked-out branch
-│   ├── job_log.py             Writes each task's outcome to audit.job_runs
-│   ├── summary.py             Builds the daily summary email: a status table per layer and a list of failures
+│   ├── job_log.py             Writes each ingestion task's outcome per table to audit.job_runs
+│   ├── superset_client.py     Logs in to the Superset API and lists a dashboard's datasets and charts
+│   ├── summary.py             Builds the daily summary email: tables per layer (from audit.job_runs), DAG and task figures, and failures
+│   ├── airflow_api.py         Reads DAG run and task instance details from Airflow's REST API
 │   └── transformations_dbt/   The dbt project (see below)
 └── tests/dags/                Astro's DAG integrity test
 ```
@@ -64,7 +66,8 @@ transformations_dbt/
 ├── packages.yml               dbt packages (dbt_utils, used for the date spine and extra tests)
 ├── macros/
 │   ├── generate_schema_name.sql  Makes models land in plain schemas such as silver and gold
-│   ├── sync_strategy.sql      Watermark columns, and the insert/update/delete strategy silver uses
+│   ├── sync_strategy.sql      Watermark columns, and the insert/update/delete strategy silver uses (logs exact counts to audit)
+│   ├── audit_log.sql          Writes one audit.job_runs row per table dbt builds, when dbt runs inside Airflow
 │   ├── cast_nullable.sql      Turns empty text into NULL, then casts to the target type
 │   ├── dedup_latest.sql       Keeps the most recently loaded row per business key
 │   ├── br_region.sql          Maps a Brazilian state code to its macro-region
