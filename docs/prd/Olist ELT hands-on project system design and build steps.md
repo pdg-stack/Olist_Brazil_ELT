@@ -311,10 +311,13 @@ Also: the environment is a dropdown parameter on the run; only one run is allowe
 
 ### Phase 15: Promote through environments
 
-1. Merge `dev` into `staging`, switch branches, relaunch Airflow's view and run the DAG with the staging environment.
-2. Repeat for `main` and prod.
+1. **Continuous integration (GitHub Actions):** add a small workflow that runs on every pull request to `staging` and to `main`, and make it a required check in the branch protection settings. It has two checks. **The project loads:** every Airflow DAG imports without errors, and `dbt parse` succeeds (with dummy environment variables, so no database is needed). **No secrets:** a secret scan (gitleaks) of the pull request. Changes that only break against tables that already exist are caught by the staging run itself, because staging holds the previous version's tables.
+2. Merge `dev` into `staging` through a pull request that passes CI, switch branches, relaunch Airflow's view and run the DAG with the staging environment.
+3. Repeat for `main` (pull request from `staging`, approved by you) and prod.
 
-*Done when:* all three databases have identical schemas and each environment's run sent its email.
+*Done when:* a pull request to `staging` shows all CI checks passing, all three databases have identical schemas, and each environment's run sent its email.
+
+*Look up:* GitHub Actions workflows, required status checks in branch protection, `uv` in CI, gitleaks.
 
 ### Phase 16: Final persistence test
 
