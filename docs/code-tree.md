@@ -50,6 +50,7 @@ airflow/
 │   ├── weather_loader.py      Fetches hourly weather from Open-Meteo and inserts it into bronze
 │   ├── helper.py              Maps the real run date to the simulated date (a 3,290-day shift), an environment to its database and required git branch, and reads the checked-out branch
 │   ├── job_log.py             Writes each task's outcome to audit.job_runs
+│   ├── summary.py             Builds the daily summary email: a status table per layer and a list of failures
 │   └── transformations_dbt/   The dbt project (see below)
 └── tests/dags/                Astro's DAG integrity test
 ```
@@ -118,7 +119,7 @@ scripts/
 superset/
 ├── Dockerfile                 Superset image with the Postgres driver added
 ├── superset_config.py         Superset settings; reads secrets from the environment
-└── dashboards/                Exported dashboards (empty until Phase 14)
+└── dashboards/                Exported dashboards: olist_brazil_dashboard.zip (import it in Superset; the database password is not included)
 
 docs/
 ├── aws_s3_setup.md            How to create the private S3 bucket, the IAM users and the keys
