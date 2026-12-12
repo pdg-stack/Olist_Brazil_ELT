@@ -21,5 +21,5 @@ One daily run must cover ingestion, transformation and a dashboard check, for an
 
 ## Trade-offs
 - Trigger tasks have `retries=0`, because a child already retries its own tasks; a lost heartbeat (for example the laptop sleeping) fails the parent even if the child finishes.
-- Switching environment means switching the git branch first; scheduled runs use the default `dev`, so they fail if another branch is checked out.
+- Switching environment means switching the git branch first; scheduled runs use the default `prod` (so the machine must have `main` checked out; on another branch they fail at the branch check, by design).
 - The check depends on the `.git` mount in `airflow/docker-compose.override.yml`.

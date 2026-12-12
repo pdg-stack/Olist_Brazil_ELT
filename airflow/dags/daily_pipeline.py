@@ -36,7 +36,7 @@ from include.helper import get_cutoff, env_db_mapping, env_git_branch_mapping, g
     default_args={"owner": "data_team", "retries": 2, "retry_delay": duration(minutes=5)},
     params={"run_date": Param(None, type=["null", "string"], format="date"), 
             "environment": Param(
-                                default="dev",
+                                default="prod",   # the scheduled run uses this; it needs the main branch checked out
                                 type="string",
                                 enum=["dev", "staging", "prod"],
                                 title="Target Environment",
