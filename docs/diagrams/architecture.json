@@ -1,0 +1,581 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Olist Brazil ELT: system architecture",
+    "output": "architecture.html",
+    "quality_profile": "standard",
+    "viewBox": [
+      1800,
+      1000
+    ]
+  },
+  "components": [
+    {
+      "id": "kaggle",
+      "type": "external",
+      "label": "Kaggle Olist dataset",
+      "sublabel": "9 CSV files, one-time",
+      "pos": [
+        50,
+        100
+      ],
+      "size": [
+        180,
+        60
+      ]
+    },
+    {
+      "id": "stage",
+      "type": "backend",
+      "label": "stage_data_s3.py",
+      "sublabel": "splits into daily files",
+      "pos": [
+        50,
+        240
+      ],
+      "size": [
+        180,
+        60
+      ]
+    },
+    {
+      "id": "openmeteo",
+      "type": "external",
+      "label": "Open-Meteo archive API",
+      "sublabel": "hourly weather, 27 capitals",
+      "pos": [
+        50,
+        400
+      ],
+      "size": [
+        180,
+        60
+      ]
+    },
+    {
+      "id": "munis",
+      "type": "external",
+      "label": "Municipalities dataset",
+      "sublabel": "GitHub CSV, state capitals",
+      "pos": [
+        50,
+        520
+      ],
+      "size": [
+        180,
+        60
+      ]
+    },
+    {
+      "id": "iam",
+      "type": "security",
+      "label": "IAM users",
+      "sublabel": "uploader (write), reader (read)",
+      "pos": [
+        310,
+        100
+      ],
+      "size": [
+        190,
+        60
+      ]
+    },
+    {
+      "id": "s3",
+      "type": "cloud",
+      "label": "S3 bucket (private)",
+      "sublabel": "daily_uploads/<table>/date_...",
+      "pos": [
+        310,
+        240
+      ],
+      "size": [
+        190,
+        64
+      ]
+    },
+    {
+      "id": "meta",
+      "type": "database",
+      "label": "Airflow metadata DB",
+      "sublabel": "Postgres :5434",
+      "pos": [
+        590,
+        100
+      ],
+      "size": [
+        180,
+        58
+      ]
+    },
+    {
+      "id": "parent",
+      "type": "backend",
+      "label": "daily_pipeline",
+      "sublabel": "branch check, triggers, summary",
+      "pos": [
+        590,
+        240
+      ],
+      "size": [
+        180,
+        64
+      ],
+      "tag": "parent DAG"
+    },
+    {
+      "id": "ingest",
+      "type": "backend",
+      "label": "ingest_olist_bronze",
+      "sublabel": "S3, capitals, weather",
+      "pos": [
+        590,
+        384
+      ],
+      "size": [
+        180,
+        64
+      ]
+    },
+    {
+      "id": "transform",
+      "type": "backend",
+      "label": "transform_olist",
+      "sublabel": "dbt: seed, silver, gold, tests",
+      "pos": [
+        590,
+        528
+      ],
+      "size": [
+        180,
+        66
+      ],
+      "tag": "dbt venv"
+    },
+    {
+      "id": "refresh",
+      "type": "backend",
+      "label": "refresh_superset",
+      "sublabel": "sync datasets, check charts",
+      "pos": [
+        590,
+        674
+      ],
+      "size": [
+        180,
+        64
+      ]
+    },
+    {
+      "id": "gmail",
+      "type": "external",
+      "label": "Gmail SMTP",
+      "sublabel": "summary email",
+      "pos": [
+        850,
+        100
+      ],
+      "size": [
+        150,
+        58
+      ]
+    },
+    {
+      "id": "seeds",
+      "type": "database",
+      "label": "seeds",
+      "sublabel": "6 lookup tables",
+      "pos": [
+        1110,
+        240
+      ],
+      "size": [
+        140,
+        58
+      ]
+    },
+    {
+      "id": "bronze",
+      "type": "database",
+      "label": "bronze",
+      "sublabel": "raw text, insert-only",
+      "pos": [
+        880,
+        384
+      ],
+      "size": [
+        150,
+        60
+      ]
+    },
+    {
+      "id": "silver",
+      "type": "database",
+      "label": "silver",
+      "sublabel": "typed, synced, watermarks",
+      "pos": [
+        1110,
+        384
+      ],
+      "size": [
+        150,
+        60
+      ]
+    },
+    {
+      "id": "gold",
+      "type": "database",
+      "label": "gold",
+      "sublabel": "star schema + KPIs",
+      "pos": [
+        1310,
+        384
+      ],
+      "size": [
+        150,
+        60
+      ]
+    },
+    {
+      "id": "snapshots",
+      "type": "database",
+      "label": "snapshots",
+      "sublabel": "SCD type 2 history",
+      "pos": [
+        1310,
+        524
+      ],
+      "size": [
+        150,
+        58
+      ]
+    },
+    {
+      "id": "audit",
+      "type": "database",
+      "label": "audit.job_runs",
+      "sublabel": "one row per table touched",
+      "pos": [
+        1110,
+        650
+      ],
+      "size": [
+        170,
+        60
+      ]
+    },
+    {
+      "id": "roles",
+      "type": "security",
+      "label": "DB roles",
+      "sublabel": "extractor, dbt, superset",
+      "pos": [
+        880,
+        650
+      ],
+      "size": [
+        150,
+        60
+      ]
+    },
+    {
+      "id": "superset_meta",
+      "type": "database",
+      "label": "Superset metadata DB",
+      "sublabel": "Postgres :5435",
+      "pos": [
+        1580,
+        240
+      ],
+      "size": [
+        160,
+        58
+      ]
+    },
+    {
+      "id": "superset",
+      "type": "frontend",
+      "label": "Superset 6.1",
+      "sublabel": "dashboard, 15 charts",
+      "pos": [
+        1580,
+        384
+      ],
+      "size": [
+        160,
+        64
+      ]
+    },
+    {
+      "id": "github",
+      "type": "external",
+      "label": "GitHub repo",
+      "sublabel": "dev, staging, main via PRs",
+      "pos": [
+        50,
+        880
+      ],
+      "size": [
+        190,
+        60
+      ]
+    },
+    {
+      "id": "ci",
+      "type": "cloud",
+      "label": "GitHub Actions CI",
+      "sublabel": "project-loads, secret-scan",
+      "pos": [
+        310,
+        880
+      ],
+      "size": [
+        190,
+        60
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Sources and staging (laptop)",
+      "wraps": [
+        "kaggle",
+        "stage",
+        "openmeteo",
+        "munis"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "AWS",
+      "wraps": [
+        "iam",
+        "s3"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "Laptop Docker: Airflow (Astro) :8080",
+      "wraps": [
+        "meta",
+        "parent",
+        "ingest",
+        "transform",
+        "refresh"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "Laptop Docker: warehouse Postgres 16 :5433",
+      "wraps": [
+        "seeds",
+        "bronze",
+        "silver",
+        "gold",
+        "snapshots",
+        "audit",
+        "roles"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "Laptop Docker: Superset :8088",
+      "wraps": [
+        "superset_meta",
+        "superset"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "GitHub",
+      "wraps": [
+        "github",
+        "ci"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "c01",
+      "from": "kaggle",
+      "to": "stage",
+      "label": "1 download",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "labelDy": 24
+    },
+    {
+      "id": "c02",
+      "from": "stage",
+      "to": "s3",
+      "label": "2 upload"
+    },
+    {
+      "id": "c03",
+      "from": "iam",
+      "to": "s3",
+      "label": "keys",
+      "variant": "security",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "labelDy": 24
+    },
+    {
+      "id": "c04",
+      "from": "s3",
+      "to": "ingest",
+      "label": "3 read CSVs"
+    },
+    {
+      "id": "c05",
+      "from": "openmeteo",
+      "to": "ingest",
+      "label": "4 weather"
+    },
+    {
+      "id": "c06",
+      "from": "munis",
+      "to": "ingest",
+      "label": "5 capitals"
+    },
+    {
+      "id": "c07",
+      "from": "meta",
+      "to": "parent",
+      "label": "run state",
+      "variant": "dashed",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "labelDy": 24
+    },
+    {
+      "id": "c08",
+      "from": "parent",
+      "to": "ingest",
+      "label": "6 trigger",
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "labelDy": 24
+    },
+    {
+      "id": "c09",
+      "from": "ingest",
+      "to": "transform",
+      "label": "7 then",
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "labelDy": 24
+    },
+    {
+      "id": "c10",
+      "from": "transform",
+      "to": "refresh",
+      "label": "8 then",
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "labelDy": 24
+    },
+    {
+      "id": "c11",
+      "from": "parent",
+      "to": "gmail",
+      "label": "summary",
+      "variant": "dashed"
+    },
+    {
+      "id": "c12",
+      "from": "ingest",
+      "to": "bronze",
+      "label": "load"
+    },
+    {
+      "id": "c13",
+      "from": "bronze",
+      "to": "silver",
+      "label": "clean"
+    },
+    {
+      "id": "c14",
+      "from": "seeds",
+      "to": "silver",
+      "label": "lookups",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "c15",
+      "from": "silver",
+      "to": "gold",
+      "label": "model"
+    },
+    {
+      "id": "c16",
+      "from": "gold",
+      "to": "snapshots",
+      "label": "SCD2",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "labelDy": 24
+    },
+    {
+      "id": "c17",
+      "from": "transform",
+      "to": "silver",
+      "label": "dbt",
+      "variant": "emphasis",
+      "fromSide": "right",
+      "toSide": "bottom"
+    },
+    {
+      "id": "c18",
+      "from": "roles",
+      "to": "audit",
+      "label": "grants",
+      "variant": "security"
+    },
+    {
+      "id": "c19",
+      "from": "gold",
+      "to": "superset",
+      "label": "read-only"
+    },
+    {
+      "id": "c20",
+      "from": "superset",
+      "to": "superset_meta",
+      "label": "state",
+      "fromSide": "top",
+      "toSide": "bottom"
+    },
+    {
+      "id": "c21",
+      "from": "refresh",
+      "to": "superset",
+      "label": "sync + check",
+      "variant": "dashed",
+      "fromSide": "bottom",
+      "toSide": "bottom",
+      "via": [
+        [
+          680,
+          800
+        ],
+        [
+          1660,
+          800
+        ]
+      ]
+    },
+    {
+      "id": "c22",
+      "from": "github",
+      "to": "ci",
+      "label": "PR checks"
+    }
+  ]
+}

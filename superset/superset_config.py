@@ -4,7 +4,7 @@ import os
 # Below env vars are coming from service-wise env variables defined in the docker compose.yml
 
 # Secret key for signing session cookies (replace with a strong random string)
-SECRET_KEY = os.environ.get("SUPERSET_SECRET_KEY", "abcdefghijklmnopqrstuvwxyz123456")
+SECRET_KEY = os.environ["SUPERSET_SECRET_KEY"]
 
 # Connect Superset to the PostgreSQL metadata database service ("db")
 SQLALCHEMY_DATABASE_URI = (
