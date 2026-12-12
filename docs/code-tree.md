@@ -1,6 +1,6 @@
 # Code tree
 
-An annotated map of the repository: one line per important file or folder. Generated and checked against the repo on 2026-12-07. Regenerate it each sprint.
+An annotated map of the repository: one line per important file or folder. Checked against the repository on 2026-12-12. Regenerate it each sprint.
 
 ## Top level
 
@@ -11,11 +11,12 @@ Olist_Brazil_ELT/
 ├── .python-version            Pinned Python version
 ├── .env.example               Template for the secrets file (values left empty; the real .env is git-ignored)
 ├── docker-compose.yml         Warehouse Postgres, Superset and Superset's own metadata Postgres
+├── .github/workflows/ci.yml   CI on pull requests to staging and main: project-loads and secret-scan
 ├── airflow/                   Astro Airflow project: DAGs, loader code and the dbt project
 ├── warehouse/                 Startup SQL and shell scripts for the warehouse database
 ├── superset/                  Superset image and configuration
-├── scripts/                   One-off scripts and notebooks run from the laptop
-├── docs/                      Setup guides, this file, and the product requirement document (docs/prd/)
+├── scripts/                   Scripts and notebooks run from the laptop
+├── docs/                      Architecture, decision records, diagram, guides, screenshots and the requirements (docs/prd/)
 └── data/                      Local CSV files (git-ignored): raw Kaggle files and the S3 staging copies
 ```
 
@@ -35,6 +36,7 @@ airflow/
 ├── Dockerfile                 Airflow image plus an isolated virtual environment holding dbt
 ├── docker-compose.override.yml  Mounts the repo's .git folder (read-only) into the scheduler so the daily DAG can check the git branch
 ├── packages.txt               System (apt) packages for the image, such as git
+├── .astro/                    Astro CLI settings (fixed Postgres port 5434) and its DAG integrity test
 ├── requirements.txt           Python packages for Airflow itself
 ├── .env.example               Template for Airflow's environment (connections, bucket name, dbt settings)
 ├── dags/
@@ -42,7 +44,6 @@ airflow/
 │   ├── daily_pipeline.py      Parent DAG (daily): checks the git branch matches the environment, then triggers ingest, transform and Superset refresh in order
 │   ├── transform_olist.py     Runs dbt in its virtual environment for the chosen environment, one task per step (seeds, silver, gold, tests, snapshots)
 │   ├── refresh_superset.py    Checks Superset points at this environment, re-syncs the dashboard's datasets and checks every chart's query
-│   ├── dbt_pipeline.py        Astro sample DAG that runs dbt (to be replaced by the daily DAG)
 │   ├── test_dag.py            Smoke test: dbt installed and warehouse reachable
 │   └── test_s3_dag.py         Smoke test: Airflow can read the S3 bucket
 ├── include/                   Code shared by the DAGs
@@ -54,7 +55,7 @@ airflow/
 │   ├── summary.py             Builds the daily summary email: tables per layer (from audit.job_runs), DAG and task figures, and failures
 │   ├── airflow_api.py         Reads DAG run and task instance details from Airflow's REST API
 │   └── transformations_dbt/   The dbt project (see below)
-└── tests/dags/                Astro's DAG integrity test
+└── tests/check_dags_load.py   CI check: every DAG file imports without errors
 ```
 
 ## airflow/include/transformations_dbt/ (dbt project)
@@ -116,6 +117,8 @@ The `seeds` schema is filled only by `dbt seed`. Two lookups that might look lik
 ```
 scripts/
 ├── stage_data_s3.py           Downloads the dataset from Kaggle, splits it by day and uploads it to S3
+├── stack.ps1                  Starts, stops or shows the status of the whole local stack (compose and Astro) without deleting data
+├── capture_screenshots.py     Captures the diagram PNG and the dashboard screenshots with Playwright (run with uv run --with playwright)
 ├── change_seller_in_s3.py     Uploads a one-row sellers file with a changed city, to create history for the snapshots
 └── notebooks/01_eda_olist.ipynb  Exploratory analysis that informed the partitioning and weather decisions
 
@@ -125,8 +128,13 @@ superset/
 └── dashboards/                Exported dashboards: olist_brazil_dashboard.zip (import it in Superset; the database password is not included)
 
 docs/
+├── architecture.md            The full system design: components, data flow, scripts, warehouse, Airflow, dbt, security, failure handling
+├── adr/                       Architecture decision records: README.md (index) and 0001 to 0011, one per major technology choice
+├── diagrams/                  architecture.json (source), architecture.html (interactive) and architecture.png (used in the docs)
+├── screenshots/               Dashboard screenshots used in the README (refreshed with scripts/capture_screenshots.py)
+├── bronze_ingestion.md        How data is loaded into bronze, and how to troubleshoot it
+├── superset_dashboard.md      Importing the dashboard, choosing the environment it shows, and what the refresh DAG does
 ├── aws_s3_setup.md            How to create the private S3 bucket, the IAM users and the keys
-├── architecture.md            Architecture and system design (placeholder outline; sections not written yet)
 ├── code-tree.md               This file
 └── prd/                       Product requirement document and the Olist dataset reference brief
 ```
