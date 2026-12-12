@@ -76,7 +76,7 @@ Municipalities CSV ──capitals────┤                                
 
 Every table written by ingestion or by dbt also leaves one row in `audit.job_runs`.
 
-**What one daily run does.** The parent DAG `daily_pipeline` (schedule `@daily`, or a manual trigger with an `environment` and an optional `run_date`) does this, in order:
+**What one daily run does.** The parent DAG `daily_pipeline` (schedule `@daily`, which runs the `prod` environment by default; or a manual trigger with an `environment` and an optional `run_date`) does this, in order:
 
 1. `check_env_branch`: the checked-out git branch must match the environment (dev → `dev`, staging → `staging`, prod → `main`), or the run stops.
 2. `extract` triggers **`ingest_olist_bronze`**: appends new S3 files to bronze, creates the capitals table once, and loads missing hourly weather.
