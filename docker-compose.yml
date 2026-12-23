@@ -3,7 +3,7 @@ services:
   warehouse_db:
     image: postgres:16.16-trixie
     container_name: warehouse_db
-    restart: always
+    restart: unless-stopped
     environment:
       - POSTGRES_USER=${ADMIN_USER}
       - POSTGRES_PASSWORD=${ADMIN_PASSWORD}
@@ -16,7 +16,7 @@ services:
       - SUPERSET_PASSWORD=${SUPERSET_PASSWORD}
     ports:
     # laptop's 5433, as 5432 is used by the Airflow's Postgres
-      - "5433:5432"     
+      - "127.0.0.1:5433:5432"   # loopback only: not reachable from other machines
     volumes:
     # Persists your database data
       - warehouse_db_data:/var/lib/postgresql/data
@@ -36,7 +36,7 @@ services:
       - POSTGRES_DB=${SUPERSET_METADB_DB}
     ports:
     # To avoid clashes with other postgres type containers running
-      - "5435:5432"
+      - "127.0.0.1:5435:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${SUPERSET_METADB_ADMIN_USER} -d ${SUPERSET_METADB_DB}"]
       interval: 10s
@@ -83,7 +83,7 @@ services:
       superset-init:
         condition: service_completed_successfully
     ports:
-      - "8088:8088"
+      - "127.0.0.1:8088:8088"
     environment:
     # These env vars are for superset metadata db connection. Warehouse DB creds will be setup in the Superset app UI itself, which in turn will be stored in the Metadata DB encrypted.
       - POSTGRES_USER=${SUPERSET_METADB_ADMIN_USER}

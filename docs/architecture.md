@@ -235,7 +235,7 @@ The dashboard is exported to `superset/dashboards/olist_brazil_dashboard.zip` (n
 - **AWS.** The bucket is private. Two IAM users each have one policy: `olist_s3_uploader` can write (used by the staging script on the laptop) and `olist_s3_reader` can read (used by Airflow). Root keys are never used. See [aws_s3_setup.md](aws_s3_setup.md).
 - **Email.** Gmail sends through an app password stored in `airflow/.env`.
 - **Superset** requires `SUPERSET_SECRET_KEY` from the environment (it fails to start without it). Airflow reaches Superset's API with a dedicated user.
-- **Network.** Containers publish ports to the host only; the `.git` folder is mounted read-only for the branch check.
+- **Network.** The warehouse (5433), Superset (8088) and Superset's metadata database (5435) are published on `127.0.0.1` only, so nothing outside the laptop can reach them; Airflow reaches the warehouse and Superset through the host. The `.git` folder is mounted read-only for the branch check. The warehouse container uses `restart: unless-stopped`, so it stays stopped after `stack.ps1 stop` even when Docker Desktop restarts.
 - **GitHub.** The repository is public. Rulesets on `staging` and `main` require pull requests and the two CI checks, and block force-pushes and deletion. Commits use the GitHub noreply address.
 
 ## 13. Failure handling and observability
